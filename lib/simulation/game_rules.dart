@@ -99,7 +99,7 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('stick', 'Reinforced Stick', ['Hits stun thieves longer.', 'Hits deal DOUBLE damage.'], [350, 900]),
   UpgradeDef('locks', 'Padlocks', ['Thieves grab 30% slower and carry only 2.', 'Thieves grab 60% slower.'], [450, 1000],
       minDay: 2),
-  UpgradeDef('shelves', 'Wider Shelves', ['Shelves hold 20 items.', 'Shelves hold 24 items.'], [600, 1200],
+  UpgradeDef('shelves', 'Wider Shelves', ['Shelves hold 12 items.', 'Shelves hold 16 items.'], [600, 1200],
       minStoreLevel: 2),
   UpgradeDef('waiting', 'Waiting Area', ['+1 customer at a time, +20% patience.'], [500], minStoreLevel: 2),
   UpgradeDef('loyalty', 'Loyalty Cards', ['Happy customers give 50% more reputation.'], [700], minStoreLevel: 2),
@@ -170,7 +170,8 @@ class GameRules {
   int customersLost = 0;
   final Map<String, int> upgrades = {};
   final Set<String> furniture = {};
-  final Set<String> farmsOwned = {};
+  static const Set<String> initialUnlockedFarmIds = {'farm_barn', 'farm_field', 'farm_coop'};
+  final Set<String> farmsOwned = {...initialUnlockedFarmIds};
   bool farmerHired = false;
   bool guardHired = false;
   bool riderHired = false;
@@ -248,7 +249,7 @@ class GameRules {
   double get stunBonus => 0.25 * lvl('stick') + (furniture.contains('disco') ? 0.3 : 0.0);
   int get carryLimit => lvl('locks') >= 1 ? 2 : 3;
   double get stealSlow => 1.0 + 0.3 * lvl('locks');
-  int get shelfCapacity => 16 + 4 * lvl('shelves');
+  int get shelfCapacity => 8 + 4 * lvl('shelves');
 
   double get furnitureRepPerDay {
     double r = 0;
@@ -333,7 +334,9 @@ class GameRules {
     _bossBag.clear();
     _lastDay = '';
     _lastNight = '';
-    farmsOwned.clear();
+    farmsOwned
+      ..clear()
+      ..addAll(initialUnlockedFarmIds);
     farmerHired = false;
     guardHired = false;
     riderHired = false;
@@ -637,10 +640,11 @@ class GameRules {
     }
   }
 
-  // ---- Farms (bought separately from the shelves) --------------------------
+  // ---- Farms (first 3 open from start; later ones bought separately) -------
   double farmCost(FarmProducer f) {
+    if (initialUnlockedFarmIds.contains(f.id)) return 0.0;
     final i = e.farmProducers.indexOf(f);
-    return 400.0 + 120.0 * max(0, i);
+    return 260.0 + 90.0 * max(0, i - 3);
   }
 
   bool farmShelfOpen(FarmProducer f) {
@@ -675,6 +679,7 @@ class GameRules {
   }
 
   void applyFarmOwnership() {
+    farmsOwned.addAll(initialUnlockedFarmIds);
     for (final f in e.farmProducers) {
       f.isUnlocked = farmsOwned.contains(f.id);
     }
@@ -761,6 +766,7 @@ class GameRules {
         FarmProducer? best;
         for (final f in e.farmProducers) {
           if (!f.isUnlocked) continue;
+          if (!farmShelfOpen(f)) continue;
           if (crateCount(f.primaryProduct) >= crateCap) continue;
           if (f.readySpotCount >= 2 && (best == null || f.readySpotCount > best.readySpotCount)) best = f;
         }
@@ -926,7 +932,9 @@ class GameRules {
     furniture.clear();
     final f = m['furniture'];
     if (f is List) furniture.addAll(f.map((x) => '$x'));
-    farmsOwned.clear();
+    farmsOwned
+      ..clear()
+      ..addAll(initialUnlockedFarmIds);
     final fo = m['farms'];
     if (fo is List) farmsOwned.addAll(fo.map((x) => '$x'));
     farmerHired = m['farmer'] == true;

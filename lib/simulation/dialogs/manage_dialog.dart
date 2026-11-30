@@ -145,32 +145,43 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
             : null, color: Colors.orange.shade600),
       ),
       const SizedBox(height: 4),
-      const Text('New Fields & Shelves', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+      const Text('Store Shelves (Buy & Expand)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+      const SizedBox(height: 4),
+      Text(
+        'Open shelves: ${engine.shelves.where((s) => s.isUnlocked).length}/${engine.shelves.length}. Buy new shelves to sell more products!',
+        style: const TextStyle(fontSize: 12, color: Color(0xFF3B2F28)),
+      ),
       const SizedBox(height: 8),
-      ...engine.shelves.where((s) => s.unlockCost > 0).map((shelf) {
+      ...engine.shelves.map((shelf) {
         final def = productCatalog[shelf.assignedProduct]!;
-        final farm = engine.farmForProduct(shelf.assignedProduct);
+        final isNext = engine.nextLockedShelf?.id == shelf.id;
         final levelMet = engine.storeLevel >= shelf.zoneLevel;
-        final canBuy = !shelf.isUnlocked && levelMet && engine.cash >= shelf.unlockCost;
+        final canBuy = !shelf.isUnlocked && isNext && levelMet && engine.cash >= shelf.unlockCost;
         return _card(
           icon: def.ico,
-          title: '${farm?.name ?? def.name} & ${shelf.name}',
+          title: '${shelf.name} (${def.name})',
           desc: shelf.isUnlocked
-              ? 'Open! Harvest it with the tool at the farm.'
-              : 'Needs level ${shelf.zoneLevel} - sells for ${_m(def.retailPrice)}',
-          color: shelf.isUnlocked ? Colors.green.shade50 : (levelMet ? Colors.amber.shade50 : Colors.grey.shade100),
-          border: shelf.isUnlocked ? Colors.green.shade300 : (levelMet ? Colors.amber.shade400 : Colors.grey.shade300),
+              ? 'Open! Sells for ${_m(def.retailPrice)} per item.'
+              : (!isNext
+                  ? 'Unlock the previous shelf first - sells for ${_m(def.retailPrice)}'
+                  : (levelMet
+                      ? 'Buy shelf for ${_m(shelf.unlockCost)} - sells for ${_m(def.retailPrice)}'
+                      : 'Needs Store Level ${shelf.zoneLevel} & ${_m(shelf.unlockCost)} - sells for ${_m(def.retailPrice)}')),
+          color: shelf.isUnlocked ? Colors.green.shade50 : (isNext && levelMet ? Colors.amber.shade50 : Colors.grey.shade100),
+          border: shelf.isUnlocked ? Colors.green.shade300 : (isNext && levelMet ? Colors.amber.shade400 : Colors.grey.shade300),
           action: shelf.isUnlocked
               ? _tag('Open {check}', Colors.green.shade100, Colors.green.shade900)
-              : (!levelMet
-                  ? _tag('{lock} Level ${shelf.zoneLevel}', Colors.grey.shade300, Colors.black87)
-                  : _btn('Unlock (${_m(shelf.unlockCost)})', canBuy ? () => engine.tryUnlockShelfOrFarm(shelf) : null)),
+              : (!isNext
+                  ? _tag('{lock} ${engine.shelfLockReason(shelf)}', Colors.grey.shade300, Colors.black87)
+                  : (!levelMet
+                      ? _tag('{lock} Level ${shelf.zoneLevel} (${_m(shelf.unlockCost)})', Colors.grey.shade300, Colors.black87)
+                      : _btn('Buy Shelf (${_m(shelf.unlockCost)})', canBuy ? () => engine.tryUnlockShelfOrFarm(shelf) : null))),
         );
       }),
       const SizedBox(height: 6),
-      const Text('Farms (bought separately)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+      const Text('Farms (First 3 Open, Later 3 Locked)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
       const SizedBox(height: 4),
-      const Text('A farm needs its product shelf first. Harvest by hand or hire a Farmer.',
+      const Text('The first 3 farms are open from the start. Unlock a product\'s shelf first to buy its farm.',
           style: TextStyle(fontSize: 12, color: Color(0xFF3B2F28))),
       const SizedBox(height: 8),
       ...engine.farmProducers.map((farm) {

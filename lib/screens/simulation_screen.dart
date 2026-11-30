@@ -206,11 +206,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.deliveryBoxes.clear();
       for (final s in _engine.shelves) {
         s.isUnlocked = s.zoneLevel == 1 && s.unlockCost <= 0;
-        s.currentStock = s.isUnlocked ? 12 : 0;
-      }
-      for (final f in _engine.farmProducers) {
-        final s = _engine.shelfForProduct(f.primaryProduct);
-        if (s != null) f.isUnlocked = false;
+        s.currentStock = s.isUnlocked ? 8 : 0;
       }
       _engine.rules.applyFarmOwnership();
       _engine.rules.applyShelfCaps();
@@ -1001,6 +997,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
                                 // Tıklanan yer Market Rafı / Dolap ise (Her basışta 1 adet al veya eldeki koliyi diz!)
                                 for (var shelf in _engine.shelves) {
+                                  if (!shelf.isUnlocked && _engine.nextLockedShelf?.id != shelf.id) continue;
                                   if (shelf.rect.inflate(10).contains(worldPos)) {
                                     _engine.handleShelfClick(shelf);
                                     return;

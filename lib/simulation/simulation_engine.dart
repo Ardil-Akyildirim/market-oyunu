@@ -147,7 +147,7 @@ class SimulationEngine with ChangeNotifier {
 
   // Müşteriler
   List<SimCustomer> customers = [];
-  double customerSpawnTimer = 9.0;
+  double customerSpawnTimer = 3.5;
 
   // Kamyon Animasyonu
   bool isTruckArriving = false;
@@ -226,8 +226,8 @@ class SimulationEngine with ChangeNotifier {
         name: 'Fresh Milk Cooler',
         assignedProduct: SimProductType.milk,
         rect: const Rect.fromLTWH(540, 540, 145, 175),
-        currentStock: 12,
-        maxCapacity: 16,
+        currentStock: 8,
+        maxCapacity: 8,
         isUnlocked: true,
         unlockCost: 0,
         unlockDay: 1,
@@ -238,10 +238,10 @@ class SimulationEngine with ChangeNotifier {
         name: 'Natural Flour Shelf',
         assignedProduct: SimProductType.flour,
         rect: const Rect.fromLTWH(1150, 560, 210, 120),
-        currentStock: 12,
-        maxCapacity: 16,
-        isUnlocked: true,
-        unlockCost: 0,
+        currentStock: 0,
+        maxCapacity: 8,
+        isUnlocked: false,
+        unlockCost: 75,
         unlockDay: 1,
         zoneLevel: 1,
       ),
@@ -250,23 +250,23 @@ class SimulationEngine with ChangeNotifier {
         name: 'Village Eggs Shelf',
         assignedProduct: SimProductType.egg,
         rect: const Rect.fromLTWH(540, 780, 155, 155),
-        currentStock: 12,
-        maxCapacity: 16,
-        isUnlocked: true,
-        unlockCost: 0,
+        currentStock: 0,
+        maxCapacity: 8,
+        isUnlocked: false,
+        unlockCost: 110,
         unlockDay: 1,
         zoneLevel: 1,
       ),
-      // Seviye arttıkça açılabilen 3 ek reyon (açılana kadar sadece adları görünür!)
+      // Para vererek kademeli olarak açılabilen ek reyonlar (sadece sıradaki 1 rafın kilidi görünür!)
       StoreShelf(
         id: 'shelf_tomato',
         name: 'Tomato Stand',
         assignedProduct: SimProductType.tomato,
         rect: const Rect.fromLTWH(1150, 770, 210, 120),
         currentStock: 0,
-        maxCapacity: 16,
+        maxCapacity: 8,
         isUnlocked: false,
-        unlockCost: 120,
+        unlockCost: 150,
         unlockDay: 1,
         zoneLevel: 2,
       ),
@@ -276,9 +276,9 @@ class SimulationEngine with ChangeNotifier {
         assignedProduct: SimProductType.pepper,
         rect: const Rect.fromLTWH(310, 560, 180, 125),
         currentStock: 0,
-        maxCapacity: 16,
+        maxCapacity: 8,
         isUnlocked: false,
-        unlockCost: 160,
+        unlockCost: 200,
         unlockDay: 1,
         zoneLevel: 2,
       ),
@@ -288,9 +288,9 @@ class SimulationEngine with ChangeNotifier {
         assignedProduct: SimProductType.apple,
         rect: const Rect.fromLTWH(1510, 560, 180, 125),
         currentStock: 0,
-        maxCapacity: 16,
+        maxCapacity: 8,
         isUnlocked: false,
-        unlockCost: 220,
+        unlockCost: 260,
         unlockDay: 1,
         zoneLevel: 3,
       ),
@@ -477,17 +477,43 @@ class SimulationEngine with ChangeNotifier {
     return opened;
   }
 
+  /// Sıradaki satın alınabilir ilk kilitli rafı döndürür (raflar tek tek sırayla açılır).
+  StoreShelf? get nextLockedShelf {
+    for (final s in shelves) {
+      if (!s.isUnlocked) return s;
+    }
+    return null;
+  }
+
   /// Short text explaining why a shelf / field is still closed or how to unlock it.
   String shelfLockReason(StoreShelf s) {
-    if (storeLevel < s.zoneLevel) return 'Level ${s.zoneLevel} Required';
+    final next = nextLockedShelf;
+    if (next != null && next.id != s.id) {
+      return 'Unlock ${next.name} first';
+    }
+    if (storeLevel < s.zoneLevel) {
+      return s.unlockCost > 0 ? 'Level ${s.zoneLevel} & \$${s.unlockCost.toInt()}' : 'Level ${s.zoneLevel} Required';
+    }
     if (day < s.unlockDay) return 'Day ${s.unlockDay} Required';
-    if (s.unlockCost > 0) return 'Click to Unlock (\$${s.unlockCost.toInt()})';
+    if (s.unlockCost > 0) return 'Buy Shelf (\$${s.unlockCost.toInt()})';
     return 'Click to Unlock';
   }
 
   bool tryUnlockShelfOrFarm(StoreShelf shelf, {Offset? feedbackPos}) {
     final pos = feedbackPos ?? shelf.rect.center;
     if (shelf.isUnlocked) return true;
+    final next = nextLockedShelf;
+    if (next != null && next.id != shelf.id) {
+      _sfx('error');
+      spawnParticle(
+        pos.dx,
+        pos.dy - 14,
+        '🔒 Unlock ${next.name} first!',
+        Colors.orangeAccent,
+        size: 15,
+      );
+      return false;
+    }
     if (storeLevel < shelf.zoneLevel) {
       _sfx('error');
       spawnParticle(
@@ -520,7 +546,7 @@ class SimulationEngine with ChangeNotifier {
     cash -= shelf.unlockCost;
     shelf.isUnlocked = true;
     final def = productCatalog[shelf.assignedProduct]!;
-    shelf.currentStock = def.boxSize;
+    shelf.currentStock = min(def.boxSize, shelf.maxCapacity);
 
     // Oyuncu, stokçu veya müşteriler kilitli alanın tam üstündeyken raf açılırsa onları rafın önüne çıkar
     final shelfGuardRect = Rect.fromLTRB(
@@ -873,13 +899,12 @@ class SimulationEngine with ChangeNotifier {
       }
     }
     for (final f in farmProducers) {
-      final s = shelfForProduct(f.primaryProduct);
-      if (s != null) f.isUnlocked = rules.farmsOwned.contains(f.id);
+      f.isUnlocked = rules.farmsOwned.contains(f.id);
     }
     phase = DayPhase.day;
     phaseTimer = 0.0;
     closingTime = false;
-    customerSpawnTimer = 5.0;
+    customerSpawnTimer = 2.5;
     thieves.clear();
     customers.clear();
     refreshShelfUnlocks();
@@ -905,7 +930,7 @@ class SimulationEngine with ChangeNotifier {
     _sfx('dawn');
     reportDay = day;
     day++;
-    customerSpawnTimer = 5.0;
+    customerSpawnTimer = 2.5;
     dawnUnlocks = refreshShelfUnlocks();
     _payWages();
     rules.onDawn();
@@ -2689,8 +2714,8 @@ class SimulationEngine with ChangeNotifier {
       }
     }
 
-    // The farm crate by the back door: grab what the shelf needs.
-    if (restocker.carriedBox == null && rules.crateCount(wantedProd) > 0) {
+    // The farm crate by the back door: grab what an open shelf needs.
+    if (restocker.carriedBox == null && needyShelf.isUnlocked && rules.crateCount(wantedProd) > 0) {
       restocker.equippedTool = null;
       final cp = rules.crateSpot;
       _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
@@ -3445,12 +3470,14 @@ class SimulationEngine with ChangeNotifier {
 
   void _updateCustomers(double dt) {
     customerSpawnTimer -= dt;
+    final openShelfCount = shelves.where((s) => s.isUnlocked).length;
+    final maxCustomersNow = min(4 + storeLevel * 2 + (openShelfCount ~/ 2) + (day ~/ 3), 12) + rules.extraCustomerCap;
     if (customerSpawnTimer <= 0 &&
-        customers.length < min(2 + storeLevel + (day ~/ 4), 7) + rules.extraCustomerCap &&
-        phaseTimeLeft > 12) {
+        customers.length < maxCustomersNow &&
+        phaseTimeLeft > 10) {
       _spawnCustomer();
-      // Relaxed at the start, a bit busier every day
-      customerSpawnTimer = (max(8.0, 16.0 - day * 0.6) + Random().nextInt(7)) * rules.intervalMul;
+      // Daha sık ve daha bol müşteri akışı
+      customerSpawnTimer = (max(3.5, 8.5 - day * 0.35 - openShelfCount * 0.3) + Random().nextInt(4)) * rules.intervalMul;
       _sfx('bell');
     }
 
@@ -4046,6 +4073,7 @@ class SimulationEngine with ChangeNotifier {
         final def = productCatalog[shelf.assignedProduct]!;
 
         if (!shelf.isUnlocked) {
+          if (nextLockedShelf?.id != shelf.id) continue;
           activeInteractionText = '🔒 ${def.emoji} ${shelf.name}: ${shelfLockReason(shelf)} [E / Click]';
           activeInteractionAction = () {
             tryUnlockShelfOrFarm(shelf, feedbackPos: shelf.rect.center);

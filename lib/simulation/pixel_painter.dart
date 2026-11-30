@@ -2072,13 +2072,14 @@ class PixelPainter extends CustomPainter {
   }
 
   void _paintLockedFloorPlates(Canvas c) {
-    // Reyonlar açılmadığı sürece raf çizilmez; sadece kilit işareti ve adları görünür!
-    for (final s in engine.shelves) {
-      if (s.isUnlocked) continue;
+    // Kalabalık görünmemesi için zeminde yalnızca sıradaki 1 kilitli rafın satın alma etiketi görünür;
+    // o raf açıldıkça bir sonraki rafın yeri belirir!
+    final s = engine.nextLockedShelf;
+    if (s != null && !s.isUnlocked) {
       final r = s.rect;
       final cx = _snap(r.center.dx);
       final cy = _snap(r.center.dy);
-      final canOpenNow = engine.storeLevel >= s.zoneLevel;
+      final canOpenNow = engine.storeLevel >= s.zoneLevel && engine.cash >= s.unlockCost;
 
       _drawPixelLock(c, cx - 86, cy - 14, unlocked: canOpenNow);
       _text(

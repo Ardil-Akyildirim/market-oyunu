@@ -350,7 +350,7 @@ class StoreShelf {
     required this.assignedProduct,
     required this.rect,
     this.currentStock = 0,
-    this.maxCapacity = 16,
+    this.maxCapacity = 8,
     this.isUnlocked = true,
     this.unlockCost = 0.0,
     this.unlockDay = 1,
