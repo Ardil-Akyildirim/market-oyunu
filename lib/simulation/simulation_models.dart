@@ -660,6 +660,7 @@ class Thief {
   double phased = 0.0; // > 0: cannot be hit (Madame Shadow)
   double abilityTimer = 0.0;
   bool abilityDone = false;
+  double atkCd = 0.0; // melee cooldown against the player
   bool fromBack = false; // sneaked in through the back door
   Offset? wpCache; // cached route point (see _moveThiefTowards)
   double wpTimer = 0;

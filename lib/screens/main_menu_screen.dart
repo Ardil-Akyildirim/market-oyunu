@@ -8,6 +8,8 @@ import '../settings/settings_service.dart';
 import '../widgets/settings_dialog.dart';
 import '../save/save_service.dart';
 import 'simulation_screen.dart';
+import '../widgets/leaderboard_dialog.dart';
+import '../online/online_service.dart';
 
 class MainMenuScreen extends StatefulWidget {
   const MainMenuScreen({super.key});
@@ -24,6 +26,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
     super.initState();
     _anim = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
     SettingsService.instance.load();
+    OnlineService.instance.load();
     _refreshSave();
     AudioService.instance.playMusic('menu');
   }
@@ -246,6 +249,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
                       _menuButton('PLAY', () => _play(), primary: true),
                     const SizedBox(height: 10),
                     _menuButton('HOW TO PLAY', _showHowToPlay),
+                    const SizedBox(height: 10),
+                    _menuButton('LEADERBOARD', () => showDialog(context: context, builder: (_) => const LeaderboardDialog())),
                     const SizedBox(height: 10),
                     _menuButton('SETTINGS', () => showDialog(context: context, builder: (_) => const SettingsDialog())),
                     const SizedBox(height: 10),

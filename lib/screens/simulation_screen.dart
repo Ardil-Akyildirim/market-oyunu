@@ -1,3 +1,5 @@
+import '../online/online_service.dart';
+import '../widgets/leaderboard_dialog.dart';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart' hide Text;
 import '../widgets/pixel_ui.dart';
@@ -194,6 +196,9 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.isRestockerHired = false;
       _engine.nightsSurvived = 0;
       _engine.rules.reset();
+      _engine.playerHp = _engine.rules.maxHp;
+      _engine.downTimer = 0;
+      _engine.hurtTimer = 0;
       _engine.phase = DayPhase.day;
       _engine.phaseTimer = 0.0;
       _engine.closingTime = false;
@@ -349,9 +354,9 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     return false;
   }
 
-  void _handleKeyEvent(KeyEvent event) {
-    _handleGlobalKeyEvent(event);
-  }
+  // Keys are already handled by the global HardwareKeyboard handler; handling them here too
+  // made every press count twice (e.g. "E").
+  void _handleKeyEvent(KeyEvent event) {}
 
   // ===============================================================
   // TUTORIALS
@@ -536,6 +541,11 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     _isEndDialogOpen = true;
     _engine.tutorialFreeze = true;
     SaveService.clear();
+    final onlineScore = OnlineService.computeScore(
+        won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue);
+    final online = OnlineService.instance;
+    online.pending = (score: onlineScore, day: _engine.day, won: won);
+    if (online.signedIn) online.flushPending();
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -569,9 +579,21 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
             Text('Bosses defeated: ${r.bossesDefeated}', style: const TextStyle(color: Colors.white70)),
             Text('Total revenue: \$${_engine.totalRevenue.toStringAsFixed(0)}', style: const TextStyle(color: Colors.greenAccent)),
             Text('Reputation: ${r.reputation.round()}', style: const TextStyle(color: Colors.amberAccent)),
+            const SizedBox(height: 6),
+            Text('Score: $onlineScore', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+            Text(
+              online.signedIn
+                  ? 'Sent to the leaderboard as ${online.nickname}.'
+                  : 'Open the Leaderboard and log in to post this score.',
+              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            ),
           ],
         ),
         actions: [
+          TextButton(
+            onPressed: () => showDialog(context: ctx, builder: (_) => const LeaderboardDialog()),
+            child: const Text('Leaderboard'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
@@ -804,12 +826,17 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
           context: context,
           builder: (ctx) => OrderComputerDialog(engine: _engine),
         );
-      } else if (_engine.activeInteractionText!.contains('Open Register')) {
-        final waiting = _engine.customers.where((c) => c.state == CustomerState.waitingAtCheckout).toList();
-        if (waiting.isNotEmpty) {
-          final cust = waiting.first;
-          _enterCashierView(cust, cust.checkoutIndex.clamp(0, _engine.unlockedCheckoutCount - 1));
-        }
+      } else if (_engine.activeInteractionText!.contains('Register') &&
+          _engine.activeInteractionAction != null &&
+          !_engine.activeInteractionText!.contains('Locked')) {
+        // The register always opens the cashier mini-game (no instant scan/payment).
+        final idx = (_engine.activePlayerCheckoutIndex ?? 0).clamp(0, _engine.unlockedCheckoutCount - 1).toInt();
+        final waiting = _engine.customers
+            .where((c) =>
+                c.state == CustomerState.waitingAtCheckout &&
+                c.checkoutIndex.clamp(0, _engine.unlockedCheckoutCount - 1) == idx)
+            .toList();
+        _enterCashierView(waiting.isNotEmpty ? waiting.first : null, idx);
       } else {
         _engine.activeInteractionAction?.call();
       }
@@ -1398,6 +1425,11 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
             ),
           ),
           const SizedBox(width: 6),
+          _miniPill(
+            'HP ${_engine.playerHp}/${_engine.rules.maxHp}',
+            _engine.playerHp * 3 <= _engine.rules.maxHp ? const Color(0xFFFF6B5A) : const Color(0xFF8BE28B),
+          ),
+          const SizedBox(width: 6),
           _miniPill('{star} ${_engine.rules.reputation.round()}', const Color(0xFFFFD84A)),
           const SizedBox(width: 6),
           _miniPill(
@@ -1424,7 +1456,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
           // Elindeki Kova / Tırpan / Koli Göstergesi
           SizedBox(
-            width: compact ? 190 : 260,
+            width: compact ? 160 : 260,
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: compact ? 4 : 8),
               decoration: BoxDecoration(

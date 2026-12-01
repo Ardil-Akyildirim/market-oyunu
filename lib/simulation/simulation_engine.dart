@@ -33,6 +33,12 @@ class SimulationEngine with ChangeNotifier {
 
   // Oyuncu (Geniş marketin orta koridorunda doğar)
   double playerX = 1000;
+  // ---- Player health: creatures (everything but thieves) fight back ----
+  int playerHp = 6;
+  double hurtTimer = 0.0; // brief invulnerability + red flash
+  double downTimer = 0.0; // knocked out
+  double _regenTimer = 0.0;
+  bool get playerDown => downTimer > 0;
   double playerY = 480;
   double playerSpeed = 215; // top walking speed (smooth acceleration below)
   Offset? _cachedWp; // tap-to-walk route point, refreshed a few times per second
@@ -663,8 +669,11 @@ class SimulationEngine with ChangeNotifier {
     }
   }
 
+  static final Random _rng = Random();
+
   void spawnParticle(double x, double y, String text, Color color, {double size = 15}) {
-    final random = Random();
+    final random = _rng;
+    if (particles.length > 40) particles.removeAt(0); // never let floating texts pile up
     particles.add(
       WorldParticle(
         x: x,
@@ -934,9 +943,81 @@ class SimulationEngine with ChangeNotifier {
     dawnUnlocks = refreshShelfUnlocks();
     _payWages();
     rules.onDawn();
+    playerHp = rules.maxHp;
+    downTimer = 0;
+    hurtTimer = 0;
     dawnReportPending = rules.outcome != GameOutcome.lost;
     spawnParticle(playerX, playerY - 40, '☀️ A new day begins!', Colors.amberAccent, size: 18);
     onAutosave?.call();
+  }
+
+  void _updatePlayerHealth(double dt) {
+    final mx = rules.maxHp;
+    if (playerHp > mx) playerHp = mx;
+    if (hurtTimer > 0) hurtTimer -= dt;
+    if (downTimer > 0) {
+      downTimer -= dt;
+      if (downTimer <= 0) {
+        playerHp = max(1, (mx * 0.4).round());
+        hurtTimer = 2.0;
+        spawnParticle(playerX, playerY - 40, 'Back on your feet!', Colors.lightGreenAccent, size: 15);
+      }
+      return;
+    }
+    final every = rules.regenEvery;
+    if (every > 0 && playerHp < mx) {
+      _regenTimer += dt;
+      if (_regenTimer >= every) {
+        _regenTimer = 0;
+        playerHp++;
+        spawnParticle(playerX, playerY - 40, '+1 HP', Colors.lightGreenAccent, size: 13);
+      }
+    } else {
+      _regenTimer = 0;
+    }
+  }
+
+  /// Creatures and bosses (not plain thieves) try to hit the player when close.
+  void _creatureAttack(Thief t, double dt) {
+    if (t.atkCd > 0) t.atkCd -= dt;
+    if (!(t.isBoss || t.kind != 0) || t.hp <= 0) return;
+    if (t.state == ThiefState.stunned || t.state == ThiefState.fleeing) return;
+    final ddx = playerX - t.x, ddy = playerY - t.y;
+    final d = sqrt(ddx * ddx + ddy * ddy).toDouble();
+    if (downTimer > 0) return;
+    // Hunt the player when close
+    if (d < 170 && d > 34 && t.state == ThiefState.sneaking && t.carried == 0) {
+      _moveThiefTowards(t, playerX, playerY, t.speed * 0.8, dt);
+    }
+    if (d < 40 && t.atkCd <= 0 && hurtTimer <= 0) {
+      t.atkCd = t.isBoss ? 1.6 : 2.2;
+      if (Random().nextDouble() < rules.blockChance) {
+        spawnParticle(playerX, playerY - 40, 'Blocked!', Colors.lightBlueAccent, size: 15);
+        _sfx('hit');
+        return;
+      }
+      final dmg = t.isBoss ? (t.bossType >= 2 ? 3 : 2) : 1;
+      playerHp -= dmg;
+      hurtTimer = 1.0;
+      _sfx('error');
+      spawnParticle(playerX, playerY - 40, '-$dmg HP', Colors.redAccent, size: 17);
+      final n = d < 1 ? 1.0 : d;
+      final nx = (playerX + ddx / n * 40).clamp(80.0, worldWidth - 80.0).toDouble();
+      final ny = (playerY + ddy / n * 40).toDouble();
+      if (_canMoveTo(nx, ny)) {
+        playerX = nx;
+        playerY = ny;
+      }
+      if (playerHp <= 0) {
+        playerHp = 0;
+        downTimer = 4.5;
+        carriedBox = null;
+        playerTool = null;
+        targetMoveX = null;
+        targetMoveY = null;
+        spawnParticle(playerX, playerY - 56, 'KNOCKED OUT!', Colors.redAccent, size: 20);
+      }
+    }
   }
 
   void _updateThieves(double dt) {
@@ -954,6 +1035,7 @@ class SimulationEngine with ChangeNotifier {
     for (int i = thieves.length - 1; i >= 0; i--) {
       final t = thieves[i];
       if (t.isBoss) rules.updateBoss(t, dt);
+      _creatureAttack(t, dt);
       if (t.hitFlash > 0) t.hitFlash = (t.hitFlash - dt * 4.0).clamp(0.0, 1.0).toDouble();
 
       switch (t.state) {
@@ -1336,6 +1418,7 @@ class SimulationEngine with ChangeNotifier {
       _updateCustomers(dt);
     }
     _updateDayNight(dt);
+    _updatePlayerHealth(dt);
     _updateThieves(dt);
     rules.update(dt);
     _updateParticles(dt);
@@ -3325,6 +3408,13 @@ class SimulationEngine with ChangeNotifier {
   }
 
   void _updatePlayer(double dt) {
+    if (downTimer > 0) {
+      targetMoveX = null;
+      targetMoveY = null;
+      velX = 0;
+      velY = 0;
+      return;
+    }
     double dx = moveDirX;
     double dy = moveDirY;
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -119,6 +120,22 @@ class AudioService with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  bool _unlocked = false;
+
+  /// Browsers (Chrome) block audio until the first tap/click. On that first gesture the
+  /// current track is started again so the menu music plays. No-op on phones.
+  void unlock() {
+    if (_unlocked) return;
+    _unlocked = true;
+    if (!kIsWeb) return;
+    final t = _track;
+    if (t != null && musicOn) {
+      _track = null;
+      _musicPlaying = false;
+      playMusic(t);
+    }
+  }
+
   /// 'menu', 'day' or 'night'. Cross-fades from the previous track.
   Future<void> playMusic(String track) async {
     await load();
@@ -134,8 +151,8 @@ class AudioService with WidgetsBindingObserver {
       await incoming.stop();
       await incoming.setReleaseMode(ReleaseMode.loop);
       await incoming.setVolume(0.0);
-      final ext = const {'menu', 'day', 'night', 'boss', 'dusk', 'dread'}.contains(track) ? 'wav' : 'ogg';
-      await incoming.play(AssetSource('audio/music_$track.$ext'));
+      // WAV only: ogg adds a tiny silent gap every time it loops on Android.
+      await incoming.play(AssetSource('audio/music_$track.wav'));
       final hadMusic = _musicPlaying;
       _cur = incomingIdx;
       _musicPlaying = true;

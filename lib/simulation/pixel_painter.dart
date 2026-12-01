@@ -81,7 +81,7 @@ class PixelPainter extends CustomPainter {
     final key = '$text|$size|${color.toARGB32()}|$bold';
     final cached = _textCache[key];
     if (cached != null) return cached;
-    if (_textCache.length > 400) _textCache.clear();
+    if (_textCache.length > 900) _textCache.clear();
     final tp = TextPainter(
       text: TextSpan(
         text: text,
@@ -107,7 +107,7 @@ class PixelPainter extends CustomPainter {
     // Tiny text turns digits like 2/3/8 into blobs, so keep a readable minimum
     // and put every label that holds numbers on a dark plate.
     if (size < 13) size = 13;
-    final bool usePlate = plate ?? RegExp(r'[0-9]').hasMatch(clean);
+    final bool usePlate = plate ?? _digit.hasMatch(clean);
     final tp = _tp(clean, size, color, bold);
     final dx = x - tp.width / 2;
     final dy = y - tp.height / 2;
@@ -127,8 +127,17 @@ class PixelPainter extends CustomPainter {
       r'[\u{1F000}-\u{1FFFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]',
       unicode: true);
   static final RegExp _iconToken = RegExp(r'\{[a-z_]+\}');
-  String _clean(String s) =>
-      s.replaceAll(_emoji, '').replaceAll(_iconToken, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  static final RegExp _digit = RegExp(r'[0-9]');
+  static final RegExp _spaces = RegExp(r'\s+');
+  static final Map<String, String> _cleanCache = {};
+  // Labels repeat every frame; cleaning them with 3 regexes each time was a hot spot.
+  String _clean(String s) {
+    final hit = _cleanCache[s];
+    if (hit != null) return hit;
+    if (_cleanCache.length > 600) _cleanCache.clear();
+    return _cleanCache[s] =
+        s.replaceAll(_emoji, '').replaceAll(_iconToken, '').replaceAll(_spaces, ' ').trim();
+  }
 
   // ---------------------------------------------------------------------------
   // paint
@@ -1084,13 +1093,20 @@ class PixelPainter extends CustomPainter {
     final rowH = innerH / rows;
     final cols = max(1, ((innerW - 1) / 6).floor());
     final total = rows * cols;
-    final filled = (s.maxCapacity <= 0) ? 0 : (s.currentStock / s.maxCapacity * total).ceil().clamp(0, total).toInt();
+    // One icon per item (a full 8-item shelf shows 8 items, not a packed cabinet).
+    final slots = min(total, max(1, s.maxCapacity));
+    final filled = (s.maxCapacity <= 0)
+        ? 0
+        : (s.maxCapacity <= total
+            ? s.currentStock
+            : (s.currentStock / s.maxCapacity * total).ceil()).clamp(0, slots).toInt();
+    final perRow = min(cols, (slots / rows).ceil());
     int placed = 0;
     for (int row = 0; row < rows; row++) {
       final ry = 3 + ((row + 1) * rowH).round();
       // shelf board
       _r(c, x, y, 2, ry - 1, innerW, 1, frameDark);
-      for (int col = 0; col < cols; col++) {
+      for (int col = 0; col < perRow; col++) {
         if (placed >= filled) break;
         placed++;
         final ix = 2 + 1 + col * 6;
@@ -1434,10 +1450,14 @@ class PixelPainter extends CustomPainter {
     // selection ring on the floor
     _p.color = const Color(0x66F59E0B);
     c.drawRect(Rect.fromCenter(center: Offset(_snap(px), _snap(py) + 18), width: 15 * kPx, height: 3 * kPx), _p);
+    final bool blink = engine.hurtTimer > 0 && (engine.hurtTimer * 10).floor() % 2 == 0;
+    if (engine.playerDown) {
+      _text(c, 'KO!', px, py - 60, size: 16, color: const Color(0xFFFF6B5A));
+    }
     _drawPerson(c, px, py,
         facing: engine.playerFacing,
         phase: phase,
-        shirt: const Color(0xFFC2581E),
+        shirt: blink || engine.playerDown ? const Color(0xFFE23B3B) : const Color(0xFFC2581E),
         pants: const Color(0xFF1F2733),
         hair: const Color(0xFF2A1D16),
         hat: null);

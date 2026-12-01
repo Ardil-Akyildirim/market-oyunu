@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'providers/game_provider.dart';
 import 'screens/main_menu_screen.dart';
+import 'audio/audio_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +59,11 @@ class MarketGameApp extends StatelessWidget {
               side: BorderSide(color: Color(0xFFF2CF4A), width: 3),
             ),
           ),
+        ),
+        builder: (context, child) => Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => AudioService.instance.unlock(),
+          child: child ?? const SizedBox.shrink(),
         ),
         home: const MainMenuScreen(),
       ),

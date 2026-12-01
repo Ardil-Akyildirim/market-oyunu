@@ -112,6 +112,10 @@ const List<UpgradeDef> kUpgrades = [
       minDay: 3),
   UpgradeDef('salt', 'Salt Lines', ['Eldritch horrors, ghosts and bosses take +1 damage from your stick.'], [1100], minDay: 6),
   UpgradeDef('ads', 'Ad Campaign', ['Customers come 25% more often until the end of tomorrow. Buy again any day.'], [300], minDay: 2),
+  UpgradeDef('vest', 'Padded Vest', ['+2 max health.', '+4 max health.'], [450, 1000], minDay: 3),
+  UpgradeDef('tea', 'Herbal Tea Kettle', ['Slowly heal while you are hurt.', 'Heal twice as fast.'], [400, 900], minDay: 3),
+  UpgradeDef('shield', 'Riot Shield', ['25% chance to block a creature hit.', '45% chance to block a creature hit.'], [700, 1500],
+      minDay: 6),
   UpgradeDef('training', 'Cashier Training', ['Cashier rings up faster.', 'Cashier is lightning fast.'], [500, 1000],
       minStoreLevel: 3),
 ];
@@ -236,6 +240,9 @@ class GameRules {
 
   // night fighting
   bool get courierService => lvl('courier') > 0;
+  int get maxHp => 6 + 2 * lvl('vest');
+  double get regenEvery => lvl('tea') == 0 ? 0.0 : (lvl('tea') == 1 ? 14.0 : 7.0);
+  double get blockChance => lvl('shield') == 0 ? 0.0 : (lvl('shield') == 1 ? 0.25 : 0.45);
   double get playerSpeedMul => 1.0 + 0.1 * lvl('coffee');
   double get alarmSlow => 1.0 - (lvl('alarm') == 0 ? 0.0 : (lvl('alarm') == 1 ? 0.15 : 0.25));
   int get upgradesBought => upgrades.entries.where((x) => x.key != 'ads').fold<int>(0, (a, x) => a + x.value);
