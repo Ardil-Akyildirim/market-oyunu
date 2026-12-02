@@ -2977,7 +2977,7 @@ class SimulationPainter extends CustomPainter {
 
     if (!isBackRow) {
       canvas.drawRect(Rect.fromCenter(center: Offset(x, y + 1), width: w, height: 8), Paint()..color = const Color(0xFFB45309));
-      _drawText(canvas, 'FLOUR', x, y + 1, fontSize: 6.5, color: Colors.white, isBold: true);
+      _drawText(canvas, 'WHEAT', x, y + 1, fontSize: 6.5, color: Colors.white, isBold: true);
     }
   }
 

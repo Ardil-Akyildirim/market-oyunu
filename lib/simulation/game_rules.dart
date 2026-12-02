@@ -55,7 +55,7 @@ const List<GameEvent> kDayEvents = [
   GameEvent('lucky', 'Lucky Day', 'Everybody tips: sales are worth 25% more.', salesMul: 1.25),
   GameEvent('megaflyer', 'Mega Mart Flyers', 'Mega Mart flooded the town with coupons: fewer customers.',
       intervalMul: 1.5),
-  GameEvent('goldencow', 'Golden Cow Day', 'A golden cow wanders the Cow Farm. It pays out golden milk now and then! (Needs the Cow Farm)'),
+  GameEvent('goldencow', 'Golden Cow Day', 'A golden cow wanders the Milk Farm. It pays out golden milk now and then! (Needs the Milk Farm)'),
   GameEvent('omen', 'Ominous Omen', 'The sky is the wrong color. Customers are jumpy and impatient.',
       dark: true, patienceMul: 0.8, intervalMul: 1.15),
   GameEvent('fog', 'Unnatural Fog', 'Whispers in the fog. Few customers dare to come, but they pay more.',
@@ -73,7 +73,7 @@ const List<GameEvent> kNightEvents = [
   GameEvent('raccoons', 'Raccoon Rampage', 'Raccoons raid the store! Tiny, FAST and very greedy.',
       night: true, thiefAdd: 4, hpAdd: -9, thiefSpeedMul: 1.5, kind: 4),
   GameEvent('bounty', 'Wanted Posters', 'The sheriff doubled the bounty on thieves tonight.', night: true, bountyMul: 2.0),
-  GameEvent('ufo', 'UFO Night', 'A UFO hovers over the farm. Aliens pay well for a cow... (Needs the Cow Farm)', night: true),
+  GameEvent('ufo', 'UFO Night', 'A UFO hovers over the farm. Aliens pay well for a cow... (Needs the Milk Farm)', night: true),
   GameEvent('eldritch', 'Eldritch Rift', 'The sky tears open. Horrors crawl in: tougher, slower, and they grab more.',
       night: true, dark: true, kind: 1, hpAdd: 2, thiefSpeedMul: 0.8, bountyMul: 1.8),
   GameEvent('poltergeist', 'Poltergeist Night', 'Angry ghosts: very fast, but one hit sends them back.',
@@ -268,7 +268,7 @@ class GameRules {
 
   void applyShelfCaps() {
     for (final s in e.shelves) {
-      s.maxCapacity = shelfCapacity;
+      s.maxCapacity = s.baseCapacityForLevel + 4 * lvl('shelves');
     }
   }
 

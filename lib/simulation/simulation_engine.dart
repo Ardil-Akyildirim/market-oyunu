@@ -108,7 +108,7 @@ class SimulationEngine with ChangeNotifier {
   }
 
   final Rect computerDesk = const Rect.fromLTWH(1170, 285, 150, 105);   // Yönetim & Sipariş Ofis Masası
-  final Rect trashCan = const Rect.fromLTWH(1400, 890, 64, 64);         // Geri Dönüşüm & Çöp Kutusu
+  final Rect trashCan = const Rect.fromLTWH(1420, 904, 64, 64);         // Geri Dönüşüm & Çöp Kutusu
   final Rect courierStation = const Rect.fromLTWH(1285, 148, 215, 74);  // 🛵 3D Hızlı Kurye & Online Sipariş Durağı
   final Rect courierPackingDesk = const Rect.fromLTWH(1335, 305, 145, 82); // 📦 3D Kurye Sipariş Paketleme İstasyonu (Kasadan Ayrı!)
 
@@ -224,14 +224,26 @@ class SimulationEngine with ChangeNotifier {
 
   void _initStore() {
     shelves = [
-      // Store layout: the starting store is small (x 500..1500). Buying store levels
-      // opens the side strips. One product is available at the start; the others
-      // open one by one as the days pass (see unlockDay / zoneLevel).
+      // Symmetrical supermarket aisles around the central entrance carpet (x: 850..1150).
+      // Each 8-item cabinet (168x96) has 2 shelf tiers x 4 items (2 left + 2 right).
+      // Milk, Egg, and Wheat shelves (and their farms) are open from the start.
       StoreShelf(
         id: 'shelf_milk',
-        name: 'Fresh Milk Cooler',
+        name: 'Milk Shelf',
         assignedProduct: SimProductType.milk,
-        rect: const Rect.fromLTWH(540, 540, 145, 175),
+        rect: const Rect.fromLTWH(576, 540, 168, 96),
+        currentStock: 8,
+        maxCapacity: 8,
+        isUnlocked: true,
+        unlockCost: 0,
+        unlockDay: 1,
+        zoneLevel: 1,
+      ),
+      StoreShelf(
+        id: 'shelf_egg',
+        name: 'Egg Shelf',
+        assignedProduct: SimProductType.egg,
+        rect: const Rect.fromLTWH(576, 736, 168, 96),
         currentStock: 8,
         maxCapacity: 8,
         isUnlocked: true,
@@ -241,34 +253,22 @@ class SimulationEngine with ChangeNotifier {
       ),
       StoreShelf(
         id: 'shelf_flour',
-        name: 'Natural Flour Shelf',
+        name: 'Wheat Shelf',
         assignedProduct: SimProductType.flour,
-        rect: const Rect.fromLTWH(1150, 560, 210, 120),
-        currentStock: 0,
+        rect: const Rect.fromLTWH(1256, 540, 168, 96),
+        currentStock: 8,
         maxCapacity: 8,
-        isUnlocked: false,
-        unlockCost: 75,
+        isUnlocked: true,
+        unlockCost: 0,
         unlockDay: 1,
         zoneLevel: 1,
       ),
-      StoreShelf(
-        id: 'shelf_egg',
-        name: 'Village Eggs Shelf',
-        assignedProduct: SimProductType.egg,
-        rect: const Rect.fromLTWH(540, 780, 155, 155),
-        currentStock: 0,
-        maxCapacity: 8,
-        isUnlocked: false,
-        unlockCost: 110,
-        unlockDay: 1,
-        zoneLevel: 1,
-      ),
-      // Para vererek kademeli olarak açılabilen ek reyonlar (sadece sıradaki 1 rafın kilidi görünür!)
+      // Unlockable additional shelves as the store expands
       StoreShelf(
         id: 'shelf_tomato',
-        name: 'Tomato Stand',
+        name: 'Tomato Shelf',
         assignedProduct: SimProductType.tomato,
-        rect: const Rect.fromLTWH(1150, 770, 210, 120),
+        rect: const Rect.fromLTWH(1256, 736, 168, 96),
         currentStock: 0,
         maxCapacity: 8,
         isUnlocked: false,
@@ -278,9 +278,9 @@ class SimulationEngine with ChangeNotifier {
       ),
       StoreShelf(
         id: 'shelf_pepper',
-        name: 'Pepper Stand',
+        name: 'Pepper Shelf',
         assignedProduct: SimProductType.pepper,
-        rect: const Rect.fromLTWH(310, 560, 180, 125),
+        rect: const Rect.fromLTWH(326, 540, 168, 96),
         currentStock: 0,
         maxCapacity: 8,
         isUnlocked: false,
@@ -290,9 +290,9 @@ class SimulationEngine with ChangeNotifier {
       ),
       StoreShelf(
         id: 'shelf_apple',
-        name: 'Apple Stand',
+        name: 'Apple Shelf',
         assignedProduct: SimProductType.apple,
-        rect: const Rect.fromLTWH(1510, 560, 180, 125),
+        rect: const Rect.fromLTWH(1506, 540, 168, 96),
         currentStock: 0,
         maxCapacity: 8,
         isUnlocked: false,
@@ -302,13 +302,13 @@ class SimulationEngine with ChangeNotifier {
       ),
     ];
 
-    // Arka Bahçe Çiftlikleri:
-    // 1. Sıra (Başlangıçta Açık): Cow Farm (Milk Bucket), Flour Field (Hoe), Chicken Farm (Egg Bucket)
-    // 2. Sıra (Seviye Artınca Açılan 3 Kilitli Tarla): Tomato Field, Pepper Field, Apple Field
+    // Backyard Farms:
+    // Row 1 (Open from start): Milk Farm (Milk Bucket), Wheat Farm (Hoe), Egg Farm (Egg Bucket)
+    // Row 2 (Locked): Tomato Farm, Pepper Farm, Apple Farm
     farmProducers = [
       FarmProducer(
         id: 'farm_barn',
-        name: 'Cow Farm',
+        name: 'Milk Farm',
         emoji: '🐄',
         zoneType: FarmZoneType.barn,
         rect: const Rect.fromLTWH(140, 1160, 440, 290),
@@ -331,7 +331,7 @@ class SimulationEngine with ChangeNotifier {
       ),
       FarmProducer(
         id: 'farm_field',
-        name: 'Flour Field',
+        name: 'Wheat Farm',
         emoji: '🌾',
         zoneType: FarmZoneType.field,
         rect: const Rect.fromLTWH(780, 1160, 440, 290),
@@ -356,7 +356,7 @@ class SimulationEngine with ChangeNotifier {
       ),
       FarmProducer(
         id: 'farm_coop',
-        name: 'Chicken Farm',
+        name: 'Egg Farm',
         emoji: '🐔',
         zoneType: FarmZoneType.coop,
         rect: const Rect.fromLTWH(1420, 1160, 440, 290),
@@ -377,10 +377,10 @@ class SimulationEngine with ChangeNotifier {
         maxBoxes: 4,
         productionDuration: 5.5,
       ),
-      // 2. Sıra: Seviye arttıkça açılan 3 kilitli tarla (Domates, Biber, Elma)
+      // Row 2: Unlockable farms (Tomato, Pepper, Apple)
       FarmProducer(
         id: 'farm_tomato',
-        name: 'Tomato Field',
+        name: 'Tomato Farm',
         emoji: '🍅',
         zoneType: FarmZoneType.field,
         rect: const Rect.fromLTWH(140, 1555, 440, 265),
@@ -403,7 +403,7 @@ class SimulationEngine with ChangeNotifier {
       ),
       FarmProducer(
         id: 'farm_pepper',
-        name: 'Pepper Field',
+        name: 'Pepper Farm',
         emoji: '🌶️',
         zoneType: FarmZoneType.field,
         rect: const Rect.fromLTWH(780, 1555, 440, 265),
@@ -426,7 +426,7 @@ class SimulationEngine with ChangeNotifier {
       ),
       FarmProducer(
         id: 'farm_apple',
-        name: 'Apple Field',
+        name: 'Apple Farm',
         emoji: '🍎',
         zoneType: FarmZoneType.field,
         rect: const Rect.fromLTWH(1420, 1555, 440, 265),
@@ -555,23 +555,7 @@ class SimulationEngine with ChangeNotifier {
     shelf.currentStock = min(def.boxSize, shelf.maxCapacity);
 
     // Oyuncu, stokçu veya müşteriler kilitli alanın tam üstündeyken raf açılırsa onları rafın önüne çıkar
-    final shelfGuardRect = Rect.fromLTRB(
-      shelf.rect.left - 24,
-      shelf.rect.top - 48,
-      shelf.rect.right + 34,
-      shelf.rect.bottom + 22,
-    );
-    if (shelfGuardRect.contains(Offset(playerX, playerY))) {
-      playerY = shelf.rect.bottom + 26;
-    }
-    if (shelfGuardRect.contains(Offset(restocker.x, restocker.y))) {
-      restocker.y = shelf.rect.bottom + 26;
-    }
-    for (final c in customers) {
-      if (shelfGuardRect.contains(Offset(c.x, c.y))) {
-        c.y = shelf.rect.bottom + 28;
-      }
-    }
+    _pushEntitiesOutOfShelf(shelf);
 
     spawnParticle(
       shelf.rect.center.dx,
@@ -613,6 +597,74 @@ class SimulationEngine with ChangeNotifier {
       );
     }
 
+    notifyListeners();
+    return true;
+  }
+
+  void _pushEntitiesOutOfShelf(StoreShelf shelf) {
+    final shelfGuardRect = Rect.fromLTRB(
+      shelf.rect.left - 24,
+      shelf.rect.top - 48,
+      shelf.rect.right + 34,
+      shelf.rect.bottom + 22,
+    );
+    if (shelfGuardRect.contains(Offset(playerX, playerY))) {
+      playerY = shelf.rect.bottom + 26;
+    }
+    if (shelfGuardRect.contains(Offset(restocker.x, restocker.y))) {
+      restocker.y = shelf.rect.bottom + 26;
+    }
+    for (final c in customers) {
+      if (shelfGuardRect.contains(Offset(c.x, c.y))) {
+        c.y = shelf.rect.bottom + 28;
+      }
+    }
+  }
+
+  /// Rafları para ve mağaza seviyesi arttıkça büyütür (kapasite + boyut artar).
+  bool upgradeShelf(StoreShelf shelf, {Offset? feedbackPos}) {
+    final pos = feedbackPos ?? shelf.rect.center;
+    if (!shelf.isUnlocked || !shelf.canExpandMore) return false;
+
+    final reqLevel = shelf.nextExpandStoreLevel;
+    final cost = shelf.nextExpandCost;
+
+    if (storeLevel < reqLevel) {
+      _sfx('error');
+      spawnParticle(
+        pos.dx,
+        pos.dy - 14,
+        '🔒 Store Level $reqLevel Required!',
+        Colors.orangeAccent,
+        size: 15,
+      );
+      return false;
+    }
+    if (cash < cost) {
+      _sfx('error');
+      spawnParticle(
+        pos.dx,
+        pos.dy - 14,
+        '⚠️ \$${cost.toInt()} required!',
+        Colors.redAccent,
+        size: 15,
+      );
+      return false;
+    }
+
+    cash -= cost;
+    shelf.shelfLevel++;
+    shelf.applyLevelGeometry();
+    rules.applyShelfCaps();
+    _pushEntitiesOutOfShelf(shelf);
+    _sfx('cash');
+    spawnParticle(
+      shelf.rect.center.dx,
+      shelf.rect.top - 14,
+      '⬆️ ${shelf.name} Lv.${shelf.shelfLevel} (${shelf.maxCapacity} cap)!',
+      Colors.amberAccent,
+      size: 17,
+    );
     notifyListeners();
     return true;
   }
@@ -882,7 +934,12 @@ class SimulationEngine with ChangeNotifier {
         'nightsSurvived': nightsSurvived,
         'rules': rules.toJson(),
         'shelves': {
-          for (final s in shelves) s.id: {'unlocked': s.isUnlocked, 'stock': s.currentStock},
+          for (final s in shelves)
+            s.id: {
+              'unlocked': s.isUnlocked,
+              'stock': s.currentStock,
+              'level': s.shelfLevel,
+            },
         },
       };
 
@@ -903,6 +960,16 @@ class SimulationEngine with ChangeNotifier {
         final d = sh[s.id];
         if (d is Map) {
           s.isUnlocked = d['unlocked'] == true;
+          s.shelfLevel = ((d['level'] as num?)?.toInt() ?? 1).clamp(1, StoreShelf.maxShelfLevel);
+          s.applyLevelGeometry();
+        }
+      }
+    }
+    rules.applyShelfCaps();
+    if (sh is Map) {
+      for (final s in shelves) {
+        final d = sh[s.id];
+        if (d is Map) {
           s.currentStock = ((d['stock'] as num?)?.toInt() ?? 0).clamp(0, s.maxCapacity);
         }
       }
@@ -1807,7 +1874,7 @@ class SimulationEngine with ChangeNotifier {
             if (farm.zoneType == FarmZoneType.barn) {
               msg = '🥛 Milk Bucket Full! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
             } else if (farm.primaryProduct == SimProductType.flour) {
-              msg = '🌾 Flour Harvested with Hoe! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+              msg = '🌾 Wheat Harvested with Hoe! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
             } else if (farm.zoneType == FarmZoneType.coop) {
               msg = '🥚 Egg Bucket Full! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
             }
@@ -3307,43 +3374,44 @@ class SimulationEngine with ChangeNotifier {
       tryAddWaypoint(Offset(obs.right + cornerOffset, obs.center.dy));
     }
 
-    // Ana market koridor kavşak noktaları
+    // Main store aisle intersection hubs (matched to the symmetrical 168x96 shelf grid)
     const aisleHubs = [
-      Offset(1000, 290), // Ön giriş koridoru
-      Offset(1000, 488), // Orta koridor - Kasa koridoru kavşağı
-      Offset(840, 488),  // Kasa koridoru doğu ucu
-      Offset(720, 488),  // Sol-orta reyon üst kavşağı
-      Offset(610, 488),  // Kasa 1 önü / Süt dolabı üstü
-      Offset(610, 745),  // Süt dolabı ile Yumurta reyonu arası yatay koridor
-      Offset(610, 955),  // Yumurta reyonu altı
-      Offset(740, 620),  // Süt dolabı sağ koridoru
-      Offset(740, 745),  // Orta-sol ara kavşak
-      Offset(740, 860),  // Yumurta reyonu sağ koridoru
-      Offset(740, 955),  // Sol-alt koridor kavşağı
-      Offset(505, 500),  // Biber-Süt arası üst geçiş
-      Offset(505, 620),  // Biber-Süt arası orta geçiş
-      Offset(505, 745),  // Biber-Yumurta arası kavşak
-      Offset(505, 955),  // Sol alt geçiş
-      Offset(380, 488),  // Sol reyon koridoru üst kavşağı
-      Offset(380, 725),  // Sol reyon koridoru orta kavşağı
-      Offset(380, 948),  // Sol reyon koridoru alt kavşağı
-      Offset(1000, 620), // Orta ana koridor üst
-      Offset(1000, 725), // Orta ana koridor orta
-      Offset(1000, 840), // Orta ana koridor alt
-      Offset(1000, 955), // Arka kapı iç kavşağı
-      Offset(1115, 620), // Un reyonu sol koridoru
-      Offset(1115, 725), // Un-Domates arası sol kavşak
-      Offset(1115, 840), // Domates reyonu sol koridoru
-      Offset(1255, 495), // Un reyonu üstü
-      Offset(1255, 725), // Un ile Domates reyonu arası yatay koridor
-      Offset(1255, 925), // Domates reyonu altı
-      Offset(1395, 275), // Kurye paketleme üst geçişi
-      Offset(1435, 488), // Sağ reyon koridoru üst
-      Offset(1435, 620), // Un-Elma arası koridor
-      Offset(1435, 725), // Sağ reyon koridoru orta
-      Offset(1435, 925), // Sağ reyon koridoru alt
-      Offset(1600, 488), // Elma reyonu üstü
-      Offset(1600, 725), // Elma reyonu altı
+      Offset(1000, 290), // Front entrance corridor
+      Offset(1000, 485), // Center boulevard - checkout aisle junction
+      Offset(815, 485),  // Left-center boulevard top
+      Offset(660, 485),  // Register 1 front / Milk Shelf top
+      Offset(660, 684),  // Horizontal aisle between Milk Shelf and Egg Shelf
+      Offset(660, 885),  // Below Egg Shelf
+      Offset(815, 588),  // Milk Shelf right corridor
+      Offset(815, 684),  // Left-center mid junction
+      Offset(815, 784),  // Egg Shelf right corridor
+      Offset(815, 885),  // Left-bottom junction
+      Offset(535, 485),  // Pepper-Milk top corridor
+      Offset(535, 588),  // Pepper-Milk mid corridor
+      Offset(535, 684),  // Pepper-Egg junction
+      Offset(535, 885),  // Left-bottom outer corridor
+      Offset(410, 485),  // Pepper Shelf top
+      Offset(410, 684),  // Pepper Shelf bottom
+      Offset(410, 885),  // Far-left lower aisle
+      Offset(1000, 588), // Center boulevard upper-mid
+      Offset(1000, 684), // Center boulevard mid
+      Offset(1000, 784), // Center boulevard lower-mid
+      Offset(1000, 945), // Back door interior junction
+      Offset(1185, 485), // Right-center boulevard top
+      Offset(1185, 588), // Wheat Shelf left corridor
+      Offset(1185, 684), // Wheat-Tomato left junction
+      Offset(1185, 784), // Tomato Shelf left corridor
+      Offset(1185, 885), // Right-bottom junction
+      Offset(1340, 485), // Wheat Shelf top
+      Offset(1340, 684), // Horizontal aisle between Wheat Shelf and Tomato Shelf
+      Offset(1340, 885), // Below Tomato Shelf
+      Offset(1395, 275), // Courier packing upper pass
+      Offset(1465, 485), // Wheat-Apple top corridor
+      Offset(1465, 588), // Wheat-Apple mid corridor
+      Offset(1465, 684), // Wheat-Apple lower junction
+      Offset(1465, 885), // Right outer lower corridor
+      Offset(1590, 485), // Apple Shelf top
+      Offset(1590, 684), // Apple Shelf bottom
     ];
     for (final hub in aisleHubs) {
       tryAddWaypoint(hub);
@@ -3560,14 +3628,23 @@ class SimulationEngine with ChangeNotifier {
 
   void _updateCustomers(double dt) {
     customerSpawnTimer -= dt;
-    final openShelfCount = shelves.where((s) => s.isUnlocked).length;
-    final maxCustomersNow = min(4 + storeLevel * 2 + (openShelfCount ~/ 2) + (day ~/ 3), 12) + rules.extraCustomerCap;
+    final openShelves = shelves.where((s) => s.isUnlocked).toList();
+    final openShelfCount = openShelves.length;
+    final totalShelfLevels = openShelves.fold<int>(0, (sum, s) => sum + s.shelfLevel);
+    final maxCustomersNow =
+        min(10 + storeLevel * 4 + openShelfCount + (totalShelfLevels ~/ 2) + (day ~/ 2), 30) +
+            rules.extraCustomerCap;
     if (customerSpawnTimer <= 0 &&
         customers.length < maxCustomersNow &&
-        phaseTimeLeft > 10) {
-      _spawnCustomer();
+        phaseTimeLeft > 8) {
+      final rng = Random();
+      final int batchCount = (customers.length < 4 || (storeLevel >= 2 && rng.nextDouble() < 0.4)) ? 2 : 1;
+      for (int b = 0; b < batchCount && customers.length < maxCustomersNow; b++) {
+        _spawnCustomer();
+      }
       // Daha sık ve daha bol müşteri akışı
-      customerSpawnTimer = (max(3.5, 8.5 - day * 0.35 - openShelfCount * 0.3) + Random().nextInt(4)) * rules.intervalMul;
+      final baseInterval = max(0.9, 3.6 - day * 0.20 - openShelfCount * 0.22 - (storeLevel - 1) * 0.45);
+      customerSpawnTimer = (baseInterval + rng.nextDouble() * 1.1) * rules.intervalMul;
       _sfx('bell');
     }
 
@@ -3661,18 +3738,18 @@ class SimulationEngine with ChangeNotifier {
     }
 
     final newCustomer = SimCustomer(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        id: '${DateTime.now().microsecondsSinceEpoch}_${customers.length}_${random.nextInt(999)}',
         name: name,
         avatar: avatar,
         archetype: archetype,
-        x: worldWidth / 2,
-        y: 25,
+        x: worldWidth / 2 + (random.nextDouble() - 0.5) * 44,
+        y: 18 + random.nextDouble() * 16,
         shoppingList: shoppingList,
         isVip: isVip,
         checkoutIndex: bestCheckout,
       );
-    // customers get less patient as the days go by
-    newCustomer.maxPatience *= (1.0 - 0.35 * difficulty) * rules.patienceMul;
+    // customers get less patient as the days go by (balanced for bigger crowds)
+    newCustomer.maxPatience *= (1.0 - 0.25 * difficulty) * rules.patienceMul;
     newCustomer.patience = newCustomer.maxPatience;
     customers.add(newCustomer);
   }
@@ -4254,32 +4331,49 @@ class SimulationEngine with ChangeNotifier {
     }
   }
 
-  /// Raftaki (slotIndex) sıradaki ürünün tam 3D raf katı koordinatını döndürür
+  /// Returns the exact world position of [slotIndex] inside the 2-tier left/right cabinet layout.
   Offset getShelfItemSlotPos(StoreShelf shelf, int slotIndex) {
+    const double px = 3.0;
     final r = shelf.rect;
-    if (shelf.assignedProduct == SimProductType.egg) {
-      // Yumurta reyonunda 20 adet tekli yumurta 3 kata (7 + 7 + 6) tek tek dizilir
-      final idx = slotIndex.clamp(0, 19);
-      final int tier = idx < 7 ? 0 : (idx < 14 ? 1 : 2);
-      final int col = idx < 7 ? idx : (idx < 14 ? idx - 7 : idx - 14);
-      final int colsInTier = tier < 2 ? 7 : 6;
-      final double tierY = r.bottom - 20.0 - (tier * ((r.height - 34.0) / 3.0));
-      final double usableW = r.width - 34.0;
-      final double stepX = usableW / max(1, colsInTier - 1);
-      final double itemX = r.left + 17.0 + (col * stepX);
-      return Offset(itemX, tierY);
-    }
+    final int gw = (r.width / px).round();
+    final int gh = (r.height / px).round();
+    final int midX = gw ~/ 2 - 1;
+    const int leftStart = 2;
+    final int leftW = max(6, midX - leftStart);
+    final int rightStart = midX + 2;
+    final int rightW = max(6, (gw - 2) - rightStart);
 
     final int maxCap = max(1, shelf.maxCapacity);
     final int idx = slotIndex.clamp(0, maxCap - 1);
-    final int perTier = (maxCap / 3).ceil();
-    final int tier = (idx ~/ perTier).clamp(0, 2);
-    final int col = idx % perTier;
-    final double tierY = r.bottom - 20.0 - (tier * ((r.height - 34.0) / 3.0));
-    final double usableW = r.width - 38.0;
-    final double stepX = perTier > 1 ? usableW / (perTier - 1) : 0.0;
-    final double itemX = r.left + 19.0 + (col * stepX);
-    return Offset(itemX, tierY);
+    final int perRow = (maxCap / 2).ceil();
+    final int row = (idx ~/ perRow).clamp(0, 1);
+    final int colInRow = idx % perRow;
+    final int leftCols = (perRow / 2).ceil();
+    final int rightCols = max(1, perRow - leftCols);
+
+    final int compStart;
+    final int compW;
+    final int j;
+    final int n;
+    if (colInRow < leftCols) {
+      compStart = leftStart;
+      compW = leftW;
+      j = colInRow;
+      n = max(1, leftCols);
+    } else {
+      compStart = rightStart;
+      compW = rightW;
+      j = colInRow - leftCols;
+      n = rightCols;
+    }
+
+    final double slotW = compW / n;
+    final int ix = (compStart + slotW * j + (slotW - 5) / 2).round();
+    final int cavH = max(12, gh - 7);
+    final int boardY = row == 0 ? (4 + cavH ~/ 2 - 1) : (4 + cavH - 2);
+    final int iy = boardY - 6;
+
+    return Offset(r.left + (ix + 2.5) * px, r.top + (iy + 2.5) * px);
   }
 
   /// Reyon kapaklarının açılıp kapanmasını ve ürünlerin rafa TEK TEK (canlı animasyonla) dizilmesini yönetir

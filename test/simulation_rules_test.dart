@@ -85,27 +85,45 @@ void main() {
       expect(engine.carriedBox!.isCourierPackage, isFalse);
     });
 
-    test('Inek ciftligi (Milk Bucket), Un tarlasi (Hoe) ve Tavuk ciftligi (Egg Bucket) calisir', () {
+    test('Milk, Egg, and Wheat shelves & farms are open from start with English names', () {
       final engine = SimulationEngine();
       expect(engine.farmProducers.length, 6);
+
+      final milkShelf = engine.shelves.firstWhere((s) => s.assignedProduct == SimProductType.milk);
+      final eggShelf = engine.shelves.firstWhere((s) => s.assignedProduct == SimProductType.egg);
+      final wheatShelf = engine.shelves.firstWhere((s) => s.assignedProduct == SimProductType.flour);
+
+      expect(milkShelf.isUnlocked, isTrue);
+      expect(eggShelf.isUnlocked, isTrue);
+      expect(wheatShelf.isUnlocked, isTrue);
+      expect(milkShelf.name, 'Milk Shelf');
+      expect(eggShelf.name, 'Egg Shelf');
+      expect(wheatShelf.name, 'Wheat Shelf');
+
+      expect(productCatalog[SimProductType.apple]!.name, 'Apple');
+      expect(productCatalog[SimProductType.flour]!.name, 'Wheat');
 
       final barn = engine.farmProducers.firstWhere((f) => f.zoneType == FarmZoneType.barn);
       final field = engine.farmProducers.firstWhere((f) => f.id == 'farm_field');
       final coop = engine.farmProducers.firstWhere((f) => f.zoneType == FarmZoneType.coop);
 
-      expect(barn.name, 'Cow Farm');
+      expect(barn.isUnlocked, isTrue);
+      expect(field.isUnlocked, isTrue);
+      expect(coop.isUnlocked, isTrue);
+
+      expect(barn.name, 'Milk Farm');
       expect(barn.requiredTool, FarmToolType.milkBucket);
       expect(barn.requiredTool.name, 'Milk Bucket');
 
-      expect(field.name, 'Flour Field');
+      expect(field.name, 'Wheat Farm');
       expect(field.requiredTool, FarmToolType.scythe);
       expect(field.requiredTool.name, 'Hoe');
 
-      expect(coop.name, 'Chicken Farm');
+      expect(coop.name, 'Egg Farm');
       expect(coop.requiredTool, FarmToolType.eggBucket);
       expect(coop.requiredTool.name, 'Egg Bucket');
 
-      // Un tarlasina girince Hoe eline alinir ve un hasat edilir
+      // Entering Wheat Farm equips Hoe and harvests Wheat
       final cropSpot = field.spots.first;
       engine.playerX = cropSpot.x;
       engine.playerY = cropSpot.y;
@@ -153,8 +171,9 @@ void main() {
     testWidgets('Fazla urunle paketlemeye gidince "Bu fazla!" uyarisi verir ve ona gore paket yapar',
         (WidgetTester tester) async {
       final engine = SimulationEngine();
+      engine.rules.upgrades['courier'] = 1;
       final eggShelf = engine.shelves.firstWhere((s) => s.assignedProduct == SimProductType.egg);
-      eggShelf.currentStock = 10;
+      eggShelf.currentStock = 6;
 
       engine.courierState = CourierState.waitingForOrder;
       engine.activeCourierOrder = CourierOrder(
@@ -223,7 +242,7 @@ void main() {
       expect(engine.carriedBox, isNotNull);
       expect(engine.carriedBox!.isCourierPackage, isTrue);
       expect(engine.carriedBox!.currentCount, 3);
-      expect(eggShelf.currentStock, 12);
+      expect(eggShelf.currentStock, 8);
     });
   });
 }

@@ -1021,9 +1021,12 @@ class PixelPainter extends CustomPainter {
         _r(c, wx, wy, 1, 3, 3, 1, const Color(0xFF6FA2DD));
         break;
       case SimProductType.flour:
-        _r(c, wx, wy, 0, 1, 5, 4, const Color(0xFFD9C9A0));
-        _r(c, wx, wy, 1, 0, 3, 1, const Color(0xFF8A6A3C));
-        _r(c, wx, wy, 0, 4, 5, 1, const Color(0xFFB09C70));
+        // Golden wheat sheaf
+        _r(c, wx, wy, 0, 0, 5, 2, const Color(0xFFF2CF4A));
+        _r(c, wx, wy, 1, 0, 1, 2, const Color(0xFFFFE98A));
+        _r(c, wx, wy, 3, 0, 1, 2, const Color(0xFFFFE98A));
+        _r(c, wx, wy, 1, 2, 3, 1, const Color(0xFF8A5220));
+        _r(c, wx, wy, 1, 3, 3, 2, const Color(0xFFD9A441));
         break;
       case SimProductType.egg:
         _r(c, wx, wy, 0, 3, 5, 2, const Color(0xFF8A6A3C));
@@ -1047,9 +1050,10 @@ class PixelPainter extends CustomPainter {
         _r(c, wx, wy, 3, 2, 1, 1, const Color(0xFFB88A1E));
         break;
       case SimProductType.apple:
-        _r(c, wx, wy, 0, 1, 5, 4, const Color(0xFF9CC23A));
-        _r(c, wx, wy, 1, 2, 1, 1, const Color(0xFFD4EC7A));
+        _r(c, wx, wy, 0, 1, 5, 4, const Color(0xFFD32F2F));
+        _r(c, wx, wy, 1, 2, 1, 1, const Color(0xFFFF8A80));
         _r(c, wx, wy, 2, 0, 1, 1, const Color(0xFF6B4423));
+        _r(c, wx, wy, 3, 0, 1, 1, const Color(0xFF4CAF50));
         break;
       case SimProductType.bread:
         _r(c, wx, wy, 0, 2, 5, 3, const Color(0xFFB9742E));
@@ -1069,6 +1073,7 @@ class PixelPainter extends CustomPainter {
     final y = _snap(r.top);
     final gw = (r.width / kPx).round();
     final gh = (r.height / kPx).round();
+    final def = productCatalog[s.assignedProduct]!;
     final isCooler = s.assignedProduct == SimProductType.milk ||
         s.assignedProduct == SimProductType.cheese;
     final isStand = s.assignedProduct == SimProductType.tomato ||
@@ -1077,52 +1082,135 @@ class PixelPainter extends CustomPainter {
 
     final frame = isCooler ? const Color(0xFF3A5266) : Pal.wood;
     final frameDark = isCooler ? const Color(0xFF263644) : Pal.woodDark;
-    final back = isCooler ? const Color(0xFF1B2833) : const Color(0xFF2E2118);
+    final frameLight = isCooler ? const Color(0xFF65859E) : Pal.woodLight;
+    final back = isCooler ? const Color(0xFF182530) : const Color(0xFF2B1F16);
 
-    // ground shadow
-    _r(c, x, y, 1, gh - 1, gw, 3, Pal.shadow);
-    // outline + frame
+    // Ground shadow + outer outline + cabinet body
+    _r(c, x, y, 1, gh, gw, 3, Pal.shadow);
     _r(c, x, y, -1, -1, gw + 2, gh + 2, Pal.outline);
     _r(c, x, y, 0, 0, gw, gh, frame);
-    _r(c, x, y, 0, 0, gw, 2, isCooler ? const Color(0xFF5B7A92) : Pal.woodLight);
-    _r(c, x, y, 2, 3, gw - 4, gh - 6, back);
 
-    final innerW = gw - 4;
-    final innerH = gh - 6;
-    final rows = max(2, (innerH / 10).floor());
-    final rowH = innerH / rows;
-    final cols = max(1, ((innerW - 1) / 6).floor());
-    final total = rows * cols;
-    // One icon per item (a full 8-item shelf shows 8 items, not a packed cabinet).
-    final slots = min(total, max(1, s.maxCapacity));
-    final filled = (s.maxCapacity <= 0)
-        ? 0
-        : (s.maxCapacity <= total
-            ? s.currentStock
-            : (s.currentStock / s.maxCapacity * total).ceil()).clamp(0, slots).toInt();
-    final perRow = min(cols, (slots / rows).ceil());
-    int placed = 0;
-    for (int row = 0; row < rows; row++) {
-      final ry = 3 + ((row + 1) * rowH).round();
-      // shelf board
-      _r(c, x, y, 2, ry - 1, innerW, 1, frameDark);
-      for (int col = 0; col < perRow; col++) {
-        if (placed >= filled) break;
-        placed++;
-        final ix = 2 + 1 + col * 6;
-        if (isStand) {
-          _icon(c, s.assignedProduct, x + ix * kPx, y + (ry - 5) * kPx);
-        } else {
-          _icon(c, s.assignedProduct, x + ix * kPx, y + (ry - 6) * kPx);
-        }
+    // Top cornice / header strip (gy: 0..4)
+    if (isCooler) {
+      _r(c, x, y, 0, 0, gw, 4, const Color(0xFF4B6B82));
+      _r(c, x, y, 0, 0, gw, 1, const Color(0xFF7DA2BC));
+      for (int vx = 4; vx < gw - 10; vx += 4) {
+        _r(c, x, y, vx, 1, 2, 2, const Color(0xFF1F303D));
+      }
+      _r(c, x, y, gw - 6, 1, 3, 2, const Color(0xFF4ADE80)); // cooler status light
+    } else if (isStand) {
+      final stripeW = 4;
+      for (int sx = 0; sx < gw; sx += stripeW) {
+        final w = min(stripeW, gw - sx);
+        final even = ((sx ~/ stripeW) % 2 == 0);
+        _r(c, x, y, sx, 0, w, 3, even ? def.primaryColor : const Color(0xFFF5EFE0));
+      }
+      _r(c, x, y, 0, 3, gw, 1, Pal.outline);
+    } else {
+      _r(c, x, y, 0, 0, gw, 2, frameLight);
+      _r(c, x, y, 0, 2, gw, 2, frame);
+      _r(c, x, y, 1, 3, gw - 2, 1, frameDark);
+    }
+
+    // Bottom recessed kickplate with corner feet (gy: gh-3..gh)
+    _r(c, x, y, 0, gh - 3, gw, 3, frameDark);
+    _r(c, x, y, 4, gh - 2, gw - 8, 2, const Color(0xFF1A1411));
+
+    // Interior cavity split into Left & Right compartments matching the double doors
+    const int cavTop = 4;
+    final int cavH = max(12, gh - 7);
+    final int midX = gw ~/ 2 - 1;
+    const int leftStart = 2;
+    final int leftW = max(6, midX - leftStart);
+    final int rightStart = midX + 2;
+    final int rightW = max(6, (gw - 2) - rightStart);
+
+    _r(c, x, y, leftStart, cavTop, leftW, cavH, back);
+    _r(c, x, y, rightStart, cavTop, rightW, cavH, back);
+    // Center vertical mullion between left & right compartments
+    _r(c, x, y, midX, cavTop, 2, cavH, frameDark);
+
+    // Subtle interior top light glow
+    final glowCol = isCooler ? const Color(0x2480D8FF) : const Color(0x18FFE082);
+    _r(c, x, y, leftStart, cavTop, leftW, 2, glowCol);
+    _r(c, x, y, rightStart, cavTop, rightW, 2, glowCol);
+
+    // 2 or 3 sturdy shelf boards depending on capacity (>16 items uses 3 tiers)
+    final int maxCap = max(1, s.maxCapacity);
+    final int numRows = maxCap > 16 ? 3 : 2;
+    final List<int> boardYs = numRows == 3
+        ? [
+            cavTop + (cavH * 0.34).round(),
+            cavTop + (cavH * 0.67).round(),
+            cavTop + cavH - 2,
+          ]
+        : [
+            cavTop + cavH ~/ 2 - 1,
+            cavTop + cavH - 2,
+          ];
+    final boardFront = isCooler ? const Color(0xFF7A99B0) : frameLight;
+    for (final by in boardYs) {
+      _r(c, x, y, leftStart, by, leftW, 1, boardFront);
+      _r(c, x, y, leftStart, by + 1, leftW, 1, frameDark);
+      _r(c, x, y, rightStart, by, rightW, 1, boardFront);
+      _r(c, x, y, rightStart, by + 1, rightW, 1, frameDark);
+    }
+
+    // Gold trim accent on max-level expanded shelves
+    if (s.shelfLevel >= 4) {
+      _r(c, x, y, 1, 0, gw - 2, 1, const Color(0xFFFBBF24));
+    }
+
+    // Symmetrical 2-row or 3-row x (left + right) slot layout
+    final int filled = s.currentStock.clamp(0, maxCap);
+    final int perRow = (maxCap / numRows).ceil();
+    final int leftCols = (perRow / 2).ceil();
+    final int rightCols = max(1, perRow - leftCols);
+    final padCol = isCooler ? const Color(0xFF243746) : const Color(0xFF3E2D20);
+
+    for (int idx = 0; idx < maxCap; idx++) {
+      final int row = idx ~/ perRow;
+      if (row >= numRows) break;
+      final int colInRow = idx % perRow;
+
+      final int compStart;
+      final int compW;
+      final int j;
+      final int n;
+      if (colInRow < leftCols) {
+        compStart = leftStart;
+        compW = leftW;
+        j = colInRow;
+        n = max(1, leftCols);
+      } else {
+        compStart = rightStart;
+        compW = rightW;
+        j = colInRow - leftCols;
+        n = rightCols;
+      }
+
+      final double slotW = compW / n;
+      final int ix = (compStart + slotW * j + (slotW - 5) / 2).round();
+      final int boardY = boardYs[row];
+      final int iy = boardY - 6;
+
+      // Subtle tray pad on the shelf so all 8 slots read clearly even when empty
+      _r(c, x, y, ix, boardY - 1, 5, 1, padCol);
+
+      if (idx < filled) {
+        // Crisp 1px pixel outline behind each stocked item
+        _r(c, x, y, ix - 0.5, iy - 0.5, 6, 6, Pal.outline);
+        _icon(c, s.assignedProduct, x + ix * kPx, y + iy * kPx);
       }
     }
+
     if (isCooler) {
-      // glass shine
-      _r(c, x, y, 3, 4, 2, gh - 9, const Color(0x22FFFFFF));
-      _r(c, x, y, 7, 4, 1, gh - 9, const Color(0x14FFFFFF));
+      // Subtle cool interior sheen
+      _r(c, x, y, 4, cavTop + 1, 2, cavH - 3, const Color(0x1FFFFFFF));
+      _r(c, x, y, rightStart + 2, cavTop + 1, 2, cavH - 3, const Color(0x18FFFFFF));
     }
-    // Animated double cabinet doors (açılıp kapanan çift kanatlı reyon kapıları)
+
+    // Animated double cabinet doors aligned with the two compartments
     _drawShelfDoors(c, s, x, y, gw, gh, isCooler);
 
     if (s.isHovered) {
@@ -1132,39 +1220,40 @@ class PixelPainter extends CustomPainter {
       c.drawRect(Rect.fromLTWH(x - kPx, y - kPx, (gw + 2) * kPx, (gh + 2) * kPx), _p);
       _p.style = PaintingStyle.fill;
     }
-    // price/stock plate
-    _text(c, '${s.name}  ${s.currentStock}/${s.maxCapacity}', r.center.dx, r.top - 9,
+    // Name, level & stock plate above the cabinet
+    final lvlTag = s.shelfLevel > 1 ? ' [Lv.${s.shelfLevel}]' : '';
+    _text(c, '${s.name}$lvlTag  ${s.currentStock}/${s.maxCapacity}', r.center.dx, r.top - 10,
         size: 9, color: s.currentStock == 0 ? const Color(0xFFFF8A80) : Colors.white, plate: true);
   }
 
   /// Draws animated double glass doors with handles on every unlocked shelf using `s.doorOpenProgress`.
   void _drawShelfDoors(Canvas c, StoreShelf s, double x, double y, int gw, int gh, bool isCooler) {
     final openT = s.doorOpenProgress.clamp(0.0, 1.0);
-    final innerW = gw - 4;
-    final innerH = gh - 6;
-    final halfW = innerW / 2.0;
+    const int doorTop = 4;
+    final int innerW = gw - 4;
+    final int innerH = max(12, gh - 7);
+    final double halfW = innerW / 2.0;
 
     final doorBorder = isCooler ? const Color(0xFF5B7A92) : const Color(0xFFB07A45);
-    final doorGlass = isCooler ? const Color(0x2E80D8FF) : const Color(0x24FFE0B2);
+    final doorGlass = isCooler ? const Color(0x2880D8FF) : const Color(0x1EFFE0B2);
     final handleCol = isCooler ? const Color(0xFFECEFF1) : const Color(0xFFF2CF4A);
 
     // As openT goes 0 -> 1, each door wing swings outward to its hinge side and foreshortens
     final closedFrac = (1.0 - openT * 0.72).clamp(0.28, 1.0);
     final wingW = max(3, (halfW * closedFrac).round());
     final swingOut = (openT * 4).round();
-    final handleH = max(4, (innerH * 0.24).round());
-    final handleY = 3 + ((innerH - handleH) ~/ 2);
+    final handleH = max(4, (innerH * 0.26).round());
+    final handleY = doorTop + ((innerH - handleH) ~/ 2);
 
     // Left door wing (hinged at left x + 2)
     final leftX = 2 - swingOut;
-    _r(c, x, y, leftX, 3, wingW, innerH, doorGlass);
-    _r(c, x, y, leftX, 3, wingW, 1, doorBorder);
-    _r(c, x, y, leftX, 3 + innerH - 1, wingW, 1, doorBorder);
-    _r(c, x, y, leftX, 3, 1, innerH, doorBorder);
-    _r(c, x, y, leftX + wingW - 1, 3, 1, innerH, Pal.outline);
-    // Left door glass reflection + handle
-    if (wingW > 5) {
-      _r(c, x, y, leftX + 2, 5, 1, innerH - 4, const Color(0x33FFFFFF));
+    _r(c, x, y, leftX, doorTop, wingW, innerH, doorGlass);
+    _r(c, x, y, leftX, doorTop, wingW, 1, doorBorder);
+    _r(c, x, y, leftX, doorTop + innerH - 1, wingW, 1, doorBorder);
+    _r(c, x, y, leftX, doorTop, 1, innerH, doorBorder);
+    _r(c, x, y, leftX + wingW - 1, doorTop, 1, innerH, Pal.outline);
+    if (wingW > 6) {
+      _r(c, x, y, leftX + 2, doorTop + 2, 1, innerH - 4, const Color(0x2EFFFFFF));
     }
     final leftHandleX = leftX + max(1, wingW - 3);
     _r(c, x, y, leftHandleX - 0.5, handleY - 0.5, 2, handleH + 1, Pal.outline);
@@ -1172,14 +1261,13 @@ class PixelPainter extends CustomPainter {
 
     // Right door wing (hinged at right x + gw - 2)
     final rightX = (gw - 2) - wingW + swingOut;
-    _r(c, x, y, rightX, 3, wingW, innerH, doorGlass);
-    _r(c, x, y, rightX, 3, wingW, 1, doorBorder);
-    _r(c, x, y, rightX, 3 + innerH - 1, wingW, 1, doorBorder);
-    _r(c, x, y, rightX + wingW - 1, 3, 1, innerH, doorBorder);
-    _r(c, x, y, rightX, 3, 1, innerH, Pal.outline);
-    // Right door glass reflection + handle
-    if (wingW > 5) {
-      _r(c, x, y, rightX + wingW - 3, 5, 1, innerH - 4, const Color(0x33FFFFFF));
+    _r(c, x, y, rightX, doorTop, wingW, innerH, doorGlass);
+    _r(c, x, y, rightX, doorTop, wingW, 1, doorBorder);
+    _r(c, x, y, rightX, doorTop + innerH - 1, wingW, 1, doorBorder);
+    _r(c, x, y, rightX + wingW - 1, doorTop, 1, innerH, doorBorder);
+    _r(c, x, y, rightX, doorTop, 1, innerH, Pal.outline);
+    if (wingW > 6) {
+      _r(c, x, y, rightX + wingW - 3, doorTop + 2, 1, innerH - 4, const Color(0x2EFFFFFF));
     }
     final rightHandleX = rightX + 1;
     _r(c, x, y, rightHandleX - 0.5, handleY - 0.5, 2, handleH + 1, Pal.outline);
@@ -1504,14 +1592,14 @@ class PixelPainter extends CustomPainter {
       return;
     }
     if (b.isFromFarm && b.productType == SimProductType.flour) {
-      // Hasat edilen Un Çuvalı
+      // Harvested Wheat Sack / Bundle
       _r(c, bx, by, 0, 0, 10, 9, Pal.outline);
       _r(c, bx, by, 1, 1, 8, 7, const Color(0xFFE6D6B5));
       _r(c, bx, by, 2, 0, 6, 2, const Color(0xFFB89E6E));
       _r(c, bx, by, 2, 2, 6, 1, const Color(0xFF8A5220));
       _icon(c, SimProductType.flour, bx + 2.5 * kPx, by + 2.5 * kPx);
       if (showLabel) {
-        _text(c, 'Flour ${b.currentCount}/${b.maxCount}', px, py - 94, size: 11, color: const Color(0xFFFDE68A), plate: true);
+        _text(c, 'Wheat ${b.currentCount}/${b.maxCount}', px, py - 94, size: 11, color: const Color(0xFFFDE68A), plate: true);
       }
       return;
     }

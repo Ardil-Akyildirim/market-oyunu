@@ -42,7 +42,7 @@ class SimProductDef {
       case SimProductType.milk:
         return 'Milk';
       case SimProductType.flour:
-        return 'Flour';
+        return 'Wheat';
       case SimProductType.egg:
         return 'Eggs';
       case SimProductType.tomato:
@@ -65,7 +65,7 @@ class SimProductDef {
 final Map<SimProductType, SimProductDef> productCatalog = {
   SimProductType.milk: const SimProductDef(
     type: SimProductType.milk,
-    name: 'Fresh Village Milk',
+    name: 'Milk',
     emoji: '🥛',
     primaryColor: Color(0xFF0284C7),
     secondaryColor: Color(0xFFE0F2FE),
@@ -75,7 +75,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.flour: const SimProductDef(
     type: SimProductType.flour,
-    name: 'Natural Wheat Flour',
+    name: 'Wheat',
     emoji: '🌾',
     primaryColor: Color(0xFFD97706),
     secondaryColor: Color(0xFFFEF3C7),
@@ -85,7 +85,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.egg: const SimProductDef(
     type: SimProductType.egg,
-    name: 'Village Eggs',
+    name: 'Eggs',
     emoji: '🥚',
     primaryColor: Color(0xFFF59E0B),
     secondaryColor: Color(0xFFFEF3C7),
@@ -95,7 +95,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.tomato: const SimProductDef(
     type: SimProductType.tomato,
-    name: 'Field Tomatoes',
+    name: 'Tomato',
     emoji: '🍅',
     primaryColor: Color(0xFFEF4444),
     secondaryColor: Color(0xFFFEE2E2),
@@ -105,7 +105,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.pepper: const SimProductDef(
     type: SimProductType.pepper,
-    name: 'Fresh Village Peppers',
+    name: 'Pepper',
     emoji: '🌶️',
     primaryColor: Color(0xFF16A34A),
     secondaryColor: Color(0xFFDCFCE7),
@@ -115,7 +115,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.cheese: const SimProductDef(
     type: SimProductType.cheese,
-    name: 'Tulum Cheese',
+    name: 'Cheese',
     emoji: '🧀',
     primaryColor: Color(0xFFEAB308),
     secondaryColor: Color(0xFFFEF9C3),
@@ -125,7 +125,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.apple: const SimProductDef(
     type: SimProductType.apple,
-    name: 'Amasya Apples',
+    name: 'Apple',
     emoji: '🍎',
     primaryColor: Color(0xFFDC2626),
     secondaryColor: Color(0xFFBBF7D0),
@@ -135,7 +135,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.bread: const SimProductDef(
     type: SimProductType.bread,
-    name: 'Stone Oven Bread',
+    name: 'Bread',
     emoji: '🥖',
     primaryColor: Color(0xFFB45309),
     secondaryColor: Color(0xFFFED7AA),
@@ -327,12 +327,16 @@ class DeliveryBox {
   Rect get bounds => Rect.fromCenter(center: Offset(x, y), width: 44, height: 38);
 }
 
-// Reyon / Raf (3D İzometrik Derinlikli, Açılır Kapaklı & Kademeli Kilit Açma Destekli)
+// Reyon / Raf (3D İzometrik Derinlikli, Açılır Kapaklı & Kademeli Kilit Açma + Büyütme Destekli)
 class StoreShelf {
+  static const int maxShelfLevel = 4;
+
   final String id;
   final String name;
   final SimProductType assignedProduct;
-  final Rect rect; // Rafların konumu
+  final Rect baseRect; // İlk orijinal raf konumu ve boyutu
+  Rect rect; // Rafların konumu (seviye arttıkça merkezden büyür)
+  int shelfLevel; // 1..4 arası raf büyüklük seviyesi
   int currentStock;
   int maxCapacity;
   bool isUnlocked;
@@ -348,7 +352,8 @@ class StoreShelf {
     required this.id,
     required this.name,
     required this.assignedProduct,
-    required this.rect,
+    required Rect rect,
+    this.shelfLevel = 1,
     this.currentStock = 0,
     this.maxCapacity = 8,
     this.isUnlocked = true,
@@ -359,7 +364,57 @@ class StoreShelf {
     this.doorOpenProgress = 0.0,
     this.lastPlacedBounceTimer = 0.0,
     this.stockStepTimer = 0.0,
-  });
+  })  : baseRect = rect,
+        rect = rect {
+    applyLevelGeometry();
+  }
+
+  /// Raf seviyesine göre temel kapasite (Wider Shelves yükseltmesi bunun üstüne eklenir).
+  int get baseCapacityForLevel {
+    switch (shelfLevel) {
+      case 1:
+        return 8;
+      case 2:
+        return 12;
+      case 3:
+        return 18;
+      case 4:
+      default:
+        return 24;
+    }
+  }
+
+  bool get canExpandMore => shelfLevel < maxShelfLevel;
+
+  /// Bir sonraki raf seviyesi için gereken mağaza seviyesi.
+  int get nextExpandStoreLevel => shelfLevel + 1;
+
+  /// Bir sonraki raf seviyesi için gereken para.
+  double get nextExpandCost {
+    switch (shelfLevel) {
+      case 1:
+        return 250.0;
+      case 2:
+        return 500.0;
+      case 3:
+        return 850.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  void applyLevelGeometry() {
+    final int lvl = shelfLevel.clamp(1, maxShelfLevel);
+    shelfLevel = lvl;
+    // Merkezden dengeli büyüme (koridorları kapatmadan)
+    final double extraW = (lvl - 1) * 14.0; // Lv1: +0, Lv2: +14, Lv3: +28, Lv4: +42
+    final double extraH = (lvl - 1) * 6.0;  // Lv1: +0, Lv2: +6,  Lv3: +12, Lv4: +18
+    rect = Rect.fromCenter(
+      center: baseRect.center,
+      width: baseRect.width + extraW,
+      height: baseRect.height + extraH,
+    );
+  }
 }
 
 // Rafa Tekli Tekli Dizilen veya Raftan Alınan Uçan Ürün Animasyonu
@@ -409,13 +464,13 @@ class CarriedBox {
     if (!isFromFarm) return 'Product Box';
     switch (productType) {
       case SimProductType.milk:
-        return 'Milk Bucket (Fresh Milk)';
+        return 'Milk Bucket (Milk)';
       case SimProductType.egg:
         return 'Egg Bucket (Eggs)';
       case SimProductType.flour:
-        return 'Harvested Flour';
+        return 'Harvested Wheat';
       case SimProductType.cheese:
-        return 'Fresh Tulum Cheese';
+        return 'Fresh Cheese';
       default:
         return 'Fresh Field Produce';
     }

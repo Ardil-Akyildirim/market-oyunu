@@ -53,11 +53,11 @@ class PixelSprites {
 
   static const Map<String, List<String>> _art = {
     'milk': ['..KKKK..', '.KbbbbK.', '.KBBBBK.', '.KWWWWK.', '.KWBBWK.', '.KWBBWK.', '.KWWWWK.', '..KKKK..'],
-    'flour': ['..KKKK..', '..KnnK..', '.KCCCCK.', 'KCCCCCCK', 'KCCnnCCK', 'KCCCCCCK', 'KCCCCCCK', '.KKKKKK.'],
+    'flour': ['..KYYK..', '.KYYYYK.', 'KYyYYyYK', '.KYYYYK.', '..KnnK..', '.KYYYYK.', '.KYyyYK.', '..KKKK..'],
     'egg': ['...KK...', '..KCCK..', '.KCWCCK.', '.KCCCCK.', '.KCCCCK.', '.KCCCCK.', '..KCCK..', '...KK...'],
     'tomato': ['...LL...', '..KLLK..', '.KRRRRK.', 'KRWRRRRK', 'KRRRRRRK', 'KRRRRrRK', '.KRrrrK.', '..KKKK..'],
     'pepper': ['.....nK.', '...KKLK.', '..KLLlK.', '..KLLlK.', '.KLLllK.', '.KLLlK..', '.KLlK...', '..KK....'],
-    'apple': ['....nL..', '..KKnKK.', '.KLLLLLK', 'KLWLLLLK', 'KLLLLLLK', 'KLLLLllK', '.KLllLK.', '..KKKK..'],
+    'apple': ['....nL..', '..KKnKK.', '.KRRRRRK', 'KRWRRRRK', 'KRRRRRRK', 'KRRRRrrK', '.KRrrRK.', '..KKKK..'],
     'cheese': ['........', '....KKK.', '..KKYYYK', '.KYYYyYK', 'KYYyYYYK', 'KYYYYYYK', 'KKKKKKKK', '........'],
     'bread': ['........', '..KKKK..', '.KNYYNK.', 'KNYNNYNK', 'KNNNNNNK', 'KNNnnNNK', '.KKKKKK.', '........'],
     'moon': ['..KKK...', '.KYYYK..', 'KYYK.KK.', 'KYYK....', 'KYYK....', 'KYYYK.K.', '.KYYYYK.', '..KKKK..'],

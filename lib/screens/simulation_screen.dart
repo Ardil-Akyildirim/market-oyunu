@@ -43,7 +43,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
   // 1. Şahıs Kasiyer Kamera Modu (Tam ekran kamera açısı geçişi)
   bool _isCashierViewOpen = false;
-  bool _cashierAutoExitLock = false;
   SimCustomer? _activeCashierCustomer;
   int _activeCashierCounterIndex = 0;
   String? _lastInteractionText;
@@ -109,18 +108,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
         _updateMovementFromHardware();
       }
       _engine.update(dt);
-
-      // Kasa arkasındaki alana yürüyünce otomatik olarak 1. Şahıs Kasiyer Bakışına geç
-      if (!_isCashierViewOpen && !_isPackingDialogOpen && !_engine.isNight) {
-        final cashierZoneIdx = _engine.getCheckoutTriggerZoneIndex();
-        if (cashierZoneIdx != null) {
-          if (!_cashierAutoExitLock) {
-            _enterCashierView(null, cashierZoneIdx);
-          }
-        } else {
-          _cashierAutoExitLock = false;
-        }
-      }
 
       if (_isCashierViewOpen && _activeCashierCustomer == null) {
         final waitingAtCounter = _engine.customers.where((c) =>
@@ -792,7 +779,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
   void _exitCashierView() {
     if (!_isCashierViewOpen) return;
-    _cashierAutoExitLock = true;
     setState(() {
       _isCashierViewOpen = false;
       _activeCashierCustomer = null;
@@ -826,17 +812,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
           context: context,
           builder: (ctx) => OrderComputerDialog(engine: _engine),
         );
-      } else if (_engine.activeInteractionText!.contains('Register') &&
-          _engine.activeInteractionAction != null &&
-          !_engine.activeInteractionText!.contains('Locked')) {
-        // The register always opens the cashier mini-game (no instant scan/payment).
-        final idx = (_engine.activePlayerCheckoutIndex ?? 0).clamp(0, _engine.unlockedCheckoutCount - 1).toInt();
-        final waiting = _engine.customers
-            .where((c) =>
-                c.state == CustomerState.waitingAtCheckout &&
-                c.checkoutIndex.clamp(0, _engine.unlockedCheckoutCount - 1) == idx)
-            .toList();
-        _enterCashierView(waiting.isNotEmpty ? waiting.first : null, idx);
       } else {
         _engine.activeInteractionAction?.call();
       }
@@ -964,20 +939,11 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
                                   );
                                   return;
                                 }
-                                // Tıklanan yer açık kasalardan biri (veya üstündeki Paketle butonu) ise (Sadece müşteri kasası — kurye paketi yapılmaz!)
+                                // Tıklanan yer açık kasalardan biri ise: yakındaysa ürün okut / ödeme al, uzaktaysa kasa arkasına yürü (Cashier View isteğe bağlı butonla açılır)
                                 for (int i = 0; i < _engine.unlockedCheckoutCount; i++) {
                                   final r = _engine.checkoutCounters[i];
                                   final hitRect = Rect.fromLTRB(r.left - 18, r.top - 54, r.right + 18, r.bottom + 18);
                                   if (hitRect.contains(worldPos)) {
-                                    final waitingAtThis = _engine.customers
-                                        .where((c) =>
-                                            c.state == CustomerState.waitingAtCheckout &&
-                                            c.checkoutIndex.clamp(0, _engine.unlockedCheckoutCount - 1) == i)
-                                        .toList();
-                                    if (waitingAtThis.isNotEmpty) {
-                                      _enterCashierView(waitingAtThis.first, i);
-                                      return;
-                                    }
                                     if (_engine.carriedBox != null && !_engine.carriedBox!.isCourierPackage) {
                                       _engine.spawnParticle(
                                         r.center.dx,
@@ -988,8 +954,21 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
                                       );
                                       return;
                                     }
-                                    // Boş kasaya tıklandığında da 1. Şahıs Kasiyer Bakış Açısına geç!
-                                    _enterCashierView(null, i);
+                                    final dist = (Offset(_engine.playerX, _engine.playerY) - r.center).distance;
+                                    if (dist < 140) {
+                                      final waitingAtThis = _engine.customers
+                                          .where((c) =>
+                                              c.state == CustomerState.waitingAtCheckout &&
+                                              c.checkoutIndex.clamp(0, _engine.unlockedCheckoutCount - 1) == i)
+                                          .toList();
+                                      if (waitingAtThis.isNotEmpty) {
+                                        _engine.packNextItemOrCheckout(waitingAtThis.first);
+                                        return;
+                                      }
+                                    } else {
+                                      _engine.setTargetMove(r.center.dx, r.top - 24);
+                                      return;
+                                    }
                                     return;
                                   }
                                 }
@@ -1359,7 +1338,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       } else if (box.productType == SimProductType.egg) {
         return 'Egg Bucket ${box.currentCount}/${box.maxCount}';
       } else if (box.productType == SimProductType.flour) {
-        return 'Flour ${box.currentCount}/${box.maxCount}';
+        return 'Wheat ${box.currentCount}/${box.maxCount}';
       }
     }
     final head = box.isCourierPackage ? 'Package' : (compact ? '' : 'Carrying');

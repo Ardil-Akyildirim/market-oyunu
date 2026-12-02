@@ -157,11 +157,45 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         final isNext = engine.nextLockedShelf?.id == shelf.id;
         final levelMet = engine.storeLevel >= shelf.zoneLevel;
         final canBuy = !shelf.isUnlocked && isNext && levelMet && engine.cash >= shelf.unlockCost;
+        final canExpand = shelf.isUnlocked && shelf.canExpandMore;
+        final expandLvlOk = engine.storeLevel >= shelf.nextExpandStoreLevel;
+        final expandCashOk = engine.cash >= shelf.nextExpandCost;
+
+        Widget actionWidget;
+        if (!shelf.isUnlocked) {
+          actionWidget = !isNext
+              ? _tag('{lock} ${engine.shelfLockReason(shelf)}', Colors.grey.shade300, Colors.black87)
+              : (!levelMet
+                  ? _tag('{lock} Level ${shelf.zoneLevel} (${_m(shelf.unlockCost)})', Colors.grey.shade300, Colors.black87)
+                  : _btn('Buy Shelf (${_m(shelf.unlockCost)})', canBuy ? () => engine.tryUnlockShelfOrFarm(shelf) : null));
+        } else if (canExpand) {
+          actionWidget = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _tag('Open {check}', Colors.green.shade100, Colors.green.shade900),
+              const SizedBox(width: 8),
+              expandLvlOk
+                  ? _btn(
+                      'Expand Lv.${shelf.shelfLevel + 1} (${_m(shelf.nextExpandCost)})',
+                      expandCashOk ? () => engine.upgradeShelf(shelf) : null,
+                      color: const Color(0xFFD97706),
+                    )
+                  : _tag(
+                      '{lock} Lv.${shelf.nextExpandStoreLevel} (${_m(shelf.nextExpandCost)})',
+                      Colors.grey.shade300,
+                      Colors.black87,
+                    ),
+            ],
+          );
+        } else {
+          actionWidget = _tag('Max Size {star}', Colors.amber.shade100, Colors.orange.shade900);
+        }
+
         return _card(
           icon: def.ico,
-          title: '${shelf.name} (${def.name})',
+          title: shelf.isUnlocked ? '${shelf.name} (${def.name}) - Lv.${shelf.shelfLevel}' : '${shelf.name} (${def.name})',
           desc: shelf.isUnlocked
-              ? 'Open! Sells for ${_m(def.retailPrice)} per item.'
+              ? 'Open! Capacity: ${shelf.maxCapacity} items | Sells for ${_m(def.retailPrice)} each.'
               : (!isNext
                   ? 'Unlock the previous shelf first - sells for ${_m(def.retailPrice)}'
                   : (levelMet
@@ -169,13 +203,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                       : 'Needs Store Level ${shelf.zoneLevel} & ${_m(shelf.unlockCost)} - sells for ${_m(def.retailPrice)}')),
           color: shelf.isUnlocked ? Colors.green.shade50 : (isNext && levelMet ? Colors.amber.shade50 : Colors.grey.shade100),
           border: shelf.isUnlocked ? Colors.green.shade300 : (isNext && levelMet ? Colors.amber.shade400 : Colors.grey.shade300),
-          action: shelf.isUnlocked
-              ? _tag('Open {check}', Colors.green.shade100, Colors.green.shade900)
-              : (!isNext
-                  ? _tag('{lock} ${engine.shelfLockReason(shelf)}', Colors.grey.shade300, Colors.black87)
-                  : (!levelMet
-                      ? _tag('{lock} Level ${shelf.zoneLevel} (${_m(shelf.unlockCost)})', Colors.grey.shade300, Colors.black87)
-                      : _btn('Buy Shelf (${_m(shelf.unlockCost)})', canBuy ? () => engine.tryUnlockShelfOrFarm(shelf) : null))),
+          action: actionWidget,
         );
       }),
       const SizedBox(height: 6),
