@@ -209,8 +209,8 @@ extension FarmToolTypeExt on FarmToolType {
 class FarmHarvestSpot {
   final String id;
   final int index;
-  final double x;
-  final double y;
+  double x;
+  double y;
   SimProductType productType;
   bool isReady;
   double regrowTimer;
@@ -233,20 +233,26 @@ class FarmHarvestSpot {
 }
 
 class FarmProducer {
+  static const int maxFarmLevel = 4;
+
   final String id;
   final String name;
   final String emoji;
   final FarmZoneType zoneType;
-  final Rect rect;
-  final Rect solidBuildingRect;
+  final Rect baseRect;
+  final Rect baseSolidBuildingRect;
+  Rect rect;
+  Rect solidBuildingRect;
   final double gateMinX;
   final double gateMaxX;
   final Offset toolStandPos;
   final FarmToolType requiredTool;
   final SimProductType primaryProduct;
-  final List<FarmHarvestSpot> spots;
+  final List<FarmHarvestSpot> allSpots;
+  List<FarmHarvestSpot> spots;
+  int farmLevel;
   int readyBoxes;
-  final int maxBoxes;
+  int maxBoxes;
   double productionTimer;
   final double productionDuration;
   bool isUnlocked;
@@ -258,22 +264,124 @@ class FarmProducer {
     required this.name,
     required this.emoji,
     required this.zoneType,
-    required this.rect,
-    required this.solidBuildingRect,
+    required Rect rect,
+    required Rect solidBuildingRect,
     required this.gateMinX,
     required this.gateMaxX,
     required this.toolStandPos,
     required this.requiredTool,
     required this.primaryProduct,
-    required this.spots,
-    this.readyBoxes = 2,
+    required List<FarmHarvestSpot> spots,
+    this.farmLevel = 1,
+    this.readyBoxes = 1,
     this.maxBoxes = 4,
     this.productionTimer = 0.0,
     this.productionDuration = 7.0,
     this.isUnlocked = true,
     this.isHovered = false,
     this.isToolStandHovered = false,
-  });
+  })  : baseRect = rect,
+        baseSolidBuildingRect = solidBuildingRect,
+        rect = rect,
+        solidBuildingRect = solidBuildingRect,
+        allSpots = List<FarmHarvestSpot>.from(spots),
+        spots = List<FarmHarvestSpot>.from(spots) {
+    applyLevelGeometry();
+  }
+
+  int get farmCapacity => farmLevel * 4;
+  bool get canExpandMore => farmLevel < maxFarmLevel;
+  int get nextExpandStoreLevel => farmLevel; // Lv1->2 at Store Lv1, Lv2->3 at Lv2, Lv3->4 at Lv3
+
+  double get nextExpandCost {
+    switch (farmLevel) {
+      case 1:
+        return 180.0;
+      case 2:
+        return 360.0;
+      case 3:
+        return 600.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  void applyLevelGeometry() {
+    final int lvl = farmLevel.clamp(1, maxFarmLevel);
+    farmLevel = lvl;
+    final double t = (lvl - 1) / (maxFarmLevel - 1); // 0.0 (Lv1) -> 1.0 (Lv4)
+
+    // Lv1 starts compact; grows smoothly to baseRect at Lv4 (anchor top & centerX)
+    const double minW = 240.0;
+    final double minH = baseRect.height >= 280 ? 190.0 : 180.0;
+    final double w = minW + (baseRect.width - minW) * t;
+    final double h = minH + (baseRect.height - minH) * t;
+    rect = Rect.fromLTWH(baseRect.center.dx - w / 2, baseRect.top, w, h);
+
+    // Keep solidBuildingRect (windmill on left, coop on right) neatly inside rect
+    if (baseSolidBuildingRect.isEmpty) {
+      solidBuildingRect = Rect.zero;
+    } else {
+      final double scale = 0.62 + 0.38 * t;
+      final double bw = baseSolidBuildingRect.width * scale;
+      final double bh = baseSolidBuildingRect.height * scale;
+      final bool isOnLeft = baseSolidBuildingRect.center.dx < baseRect.center.dx;
+      final double bx = isOnLeft ? rect.left + 16 : rect.right - bw - 16;
+      final double by = rect.top + (rect.height - bh) / 2;
+      solidBuildingRect = Rect.fromLTWH(bx, by, bw, bh);
+    }
+
+    // Only `lvl` spots are active (1 -> 2 -> 3 -> 4, giving 4 -> 8 -> 12 -> 16 items)
+    final int activeCount = lvl.clamp(1, allSpots.length);
+    spots = allSpots.take(activeCount).toList();
+    maxBoxes = activeCount * 4;
+
+    // Compute usable interior area avoiding solidBuildingRect
+    double usableLeft = rect.left + 32;
+    double usableRight = rect.right - 32;
+    if (!solidBuildingRect.isEmpty) {
+      if (solidBuildingRect.center.dx < rect.center.dx) {
+        usableLeft = solidBuildingRect.right + 28;
+      } else {
+        usableRight = solidBuildingRect.left - 28;
+      }
+    }
+    final double usableTop = rect.top + 56;
+    final double usableBottom = rect.bottom - 36;
+    final double cx = (usableLeft + usableRight) / 2;
+    final double cy = (usableTop + usableBottom) / 2;
+
+    if (activeCount == 1) {
+      spots[0].x = cx;
+      spots[0].y = cy;
+    } else if (activeCount == 2) {
+      final double dx = (usableRight - usableLeft) * 0.26;
+      spots[0].x = cx - dx;
+      spots[0].y = cy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy;
+    } else if (activeCount == 3) {
+      final double dx = (usableRight - usableLeft) * 0.27;
+      final double dy = (usableBottom - usableTop) * 0.26;
+      spots[0].x = cx - dx;
+      spots[0].y = cy - dy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy - dy;
+      spots[2].x = cx;
+      spots[2].y = cy + dy;
+    } else {
+      final double dx = (usableRight - usableLeft) * 0.27;
+      final double dy = (usableBottom - usableTop) * 0.27;
+      spots[0].x = cx - dx;
+      spots[0].y = cy - dy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy - dy;
+      spots[2].x = cx - dx;
+      spots[2].y = cy + dy;
+      spots[3].x = cx + dx;
+      spots[3].y = cy + dy;
+    }
+  }
 
   int get readySpotCount => spots.where((s) => s.isReady).length;
   Offset get gateCenter => Offset((gateMinX + gateMaxX) / 2, rect.top);
@@ -329,7 +437,7 @@ class DeliveryBox {
 
 // Reyon / Raf (3D İzometrik Derinlikli, Açılır Kapaklı & Kademeli Kilit Açma + Büyütme Destekli)
 class StoreShelf {
-  static const int maxShelfLevel = 4;
+  static const int maxShelfLevel = 3;
 
   final String id;
   final String name;
@@ -369,7 +477,7 @@ class StoreShelf {
     applyLevelGeometry();
   }
 
-  /// Raf seviyesine göre temel kapasite (Wider Shelves yükseltmesi bunun üstüne eklenir).
+  /// Raf seviyesine göre temel kapasite (8 -> 12 -> 16).
   int get baseCapacityForLevel {
     switch (shelfLevel) {
       case 1:
@@ -377,10 +485,8 @@ class StoreShelf {
       case 2:
         return 12;
       case 3:
-        return 18;
-      case 4:
       default:
-        return 24;
+        return 16;
     }
   }
 
@@ -396,8 +502,6 @@ class StoreShelf {
         return 250.0;
       case 2:
         return 500.0;
-      case 3:
-        return 850.0;
       default:
         return 0.0;
     }
@@ -660,9 +764,11 @@ class CourierOrder {
 
 // Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali)
 class RestockerWorker {
+  static const int maxCarryTypes = 3;
+
   double x;
   double y;
-  CarriedBox? carriedBox;
+  List<CarriedBox> carriedBoxes;
   FarmToolType? equippedTool;
   double actionAnimTimer;
   String statusText;
@@ -671,12 +777,17 @@ class RestockerWorker {
   RestockerWorker({
     this.x = 1140,
     this.y = 640,
-    this.carriedBox,
+    List<CarriedBox>? carriedBoxes,
     this.equippedTool,
     this.actionAnimTimer = 0.0,
     this.statusText = '📦 Checking the Shelves',
     this.walkTimer = 0.0,
-  });
+  }) : carriedBoxes = carriedBoxes ?? [];
+
+  CarriedBox? get carriedBox => carriedBoxes.isNotEmpty ? carriedBoxes.first : null;
+  int get totalCarriedCount => carriedBoxes.fold(0, (s, b) => s + b.currentCount);
+  bool hasProductType(SimProductType t) => carriedBoxes.any((b) => b.productType == t);
+  void clearCarried() => carriedBoxes.clear();
 }
 
 // ===============================================================

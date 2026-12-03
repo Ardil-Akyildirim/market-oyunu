@@ -1327,6 +1327,12 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   }
 
   String _carryLabel(bool compact) {
+    if (_engine.carriedBoxes.length > 1) {
+      final items = _engine.carriedBoxes
+          .map((b) => '${productCatalog[b.productType]!.ico} ${b.currentCount}/${b.maxCount}')
+          .join('  ');
+      return compact ? items : 'Carrying: $items';
+    }
     final box = _engine.carriedBox!;
     final def = productCatalog[box.productType]!;
     final insideFarm = _engine.farmProducers.any(
@@ -1720,36 +1726,50 @@ class _DPadPainter extends CustomPainter {
       _paintRound(canvas, size);
       return;
     }
-    final p = Paint()..isAntiAlias = false;
+    final p = Paint()..isAntiAlias = true;
     final w = size.width;
     final arm = w / 3; // thickness of each arm
-    void rect(Rect rc, Color c) {
+    void rrect(Rect rc, double r, Color c) {
       p.color = c;
-      canvas.drawRect(rc, p);
+      canvas.drawRRect(RRect.fromRectAndRadius(rc, Radius.circular(r)), p);
     }
 
     void btn(Rect rc, bool on, List<Offset> arrowPx) {
-      rect(rc.inflate(4), const Color(0xFF14100E));
-      rect(rc, on ? const Color(0xFFF2CF4A) : const Color(0xFF5A4A3C));
-      rect(Rect.fromLTWH(rc.left, rc.top, rc.width, 4), on ? const Color(0xFFFFE98A) : const Color(0xFF75634F));
-      // arrow made of squares
-      final col = on ? const Color(0xFF3A2A10) : const Color(0xFFEDE6D6);
-      final u8 = 5.0;
+      rrect(rc.inflate(3), 12, const Color(0xFF14100E));
+      rrect(rc, 10, on ? const Color(0xFFF2CF4A) : const Color(0xFF4B3D32));
+      rrect(
+        Rect.fromLTWH(rc.left + 3, rc.top + 2, rc.width - 6, 5),
+        4,
+        on ? const Color(0xFFFFE98A) : const Color(0xFF705E4E),
+      );
+      // directional arrow
+      final col = on ? const Color(0xFF3A2A10) : const Color(0xFFF3ECE0);
+      final u8 = 4.5;
       for (final a in arrowPx) {
-        rect(Rect.fromLTWH(rc.center.dx + a.dx * u8 - u8 / 2, rc.center.dy + a.dy * u8 - u8 / 2, u8, u8), col);
+        rrect(
+          Rect.fromLTWH(rc.center.dx + a.dx * u8 - u8 / 2, rc.center.dy + a.dy * u8 - u8 / 2, u8, u8),
+          1.5,
+          col,
+        );
       }
     }
 
-    // shadow plate
-    rect(Rect.fromLTWH(w / 2 - arm / 2 - 2, 6, arm + 4, w - 4), const Color(0x66000000));
-    rect(Rect.fromLTWH(6, w / 2 - arm / 2 - 2, w - 4, arm + 4), const Color(0x66000000));
+    // Soft rounded cross shadow plate
+    rrect(Rect.fromLTWH(w / 2 - arm / 2 - 2, 6, arm + 4, w - 4), 16, const Color(0x66000000));
+    rrect(Rect.fromLTWH(6, w / 2 - arm / 2 - 2, w - 4, arm + 4), 16, const Color(0x66000000));
 
     final upR = Rect.fromLTWH(arm, 0, arm, arm);
     final dnR = Rect.fromLTWH(arm, 2 * arm, arm, arm);
     final lfR = Rect.fromLTWH(0, arm, arm, arm);
     final rtR = Rect.fromLTWH(2 * arm, arm, arm, arm);
-    rect(Rect.fromLTWH(arm - 4, arm - 4, arm + 8, arm + 8), const Color(0xFF14100E));
-    rect(Rect.fromLTWH(arm, arm, arm, arm), const Color(0xFF3A2E24));
+
+    // Center circular hub
+    p.color = const Color(0xFF14100E);
+    canvas.drawCircle(Offset(w / 2, w / 2), arm * 0.56, p);
+    p.color = const Color(0xFF332820);
+    canvas.drawCircle(Offset(w / 2, w / 2), arm * 0.46, p);
+    p.color = const Color(0xFF231B15);
+    canvas.drawCircle(Offset(w / 2, w / 2), arm * 0.24, p);
 
     btn(upR.deflate(2), u, const [Offset(0, -1), Offset(-1, 0), Offset(0, 0), Offset(1, 0), Offset(-2, 1), Offset(2, 1)]);
     btn(dnR.deflate(2), d, const [Offset(0, 1), Offset(-1, 0), Offset(0, 0), Offset(1, 0), Offset(-2, -1), Offset(2, -1)]);
@@ -1761,7 +1781,7 @@ class _DPadPainter extends CustomPainter {
   bool shouldRepaint(covariant _DPadPainter o) => o.u != u || o.d != d || o.l != l || o.r != r || o.style != style;
 }
 
-/// Big square pixel action button (fires on touch-down, multi-touch friendly).
+/// Circular arcade action button (fires on touch-down, multi-touch friendly).
 class _ActionButton extends StatefulWidget {
   final double size;
   final Color color;
@@ -1785,6 +1805,9 @@ class _ActionButtonState extends State<_ActionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final baseCol = _down ? Color.lerp(widget.color, Colors.white, 0.28)! : widget.color;
+    final topCol = Color.lerp(baseCol, Colors.white, 0.22)!;
+    final botCol = Color.lerp(baseCol, Colors.black, 0.28)!;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (_) {
@@ -1798,18 +1821,43 @@ class _ActionButtonState extends State<_ActionButton> {
         child: Container(
           width: widget.size,
           height: widget.size,
-          decoration: pixelDeco(_down ? Color.lerp(widget.color, Colors.white, 0.3)! : widget.color,
-              border: kGold, bw: 4, shadow: _down ? 1 : 4),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [topCol, baseCol, botCol],
+            ),
+            border: Border.all(color: kGold, width: 3.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.65),
+                offset: Offset(0, _down ? 1 : 5),
+                blurRadius: _down ? 2 : 6,
+              ),
+              BoxShadow(
+                color: const Color(0xFF14100E),
+                offset: Offset(0, _down ? 1 : 4),
+              ),
+            ],
+          ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Padding(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(widget.icon, style: TextStyle(fontSize: widget.size < 70 ? 20 : 26)),
-                  Text(widget.label,
-                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+                  Text(
+                    widget.label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      shadows: [Shadow(color: Colors.black87, offset: Offset(0, 1), blurRadius: 2)],
+                    ),
+                  ),
                 ],
               ),
             ),

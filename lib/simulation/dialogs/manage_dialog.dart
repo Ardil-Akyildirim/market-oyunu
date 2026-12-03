@@ -216,17 +216,47 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         final owned = farm.isUnlocked;
         final shelfOk = rules.farmShelfOpen(farm);
         final cost = rules.farmCost(farm);
+        final canExpand = owned && farm.canExpandMore;
+        final expandLvlOk = engine.storeLevel >= farm.nextExpandStoreLevel;
+        final expandCashOk = engine.cash >= farm.nextExpandCost;
+
+        Widget farmAction;
+        if (!owned) {
+          farmAction = !shelfOk
+              ? _tag('{lock} Shelf locked', Colors.grey.shade300, Colors.black87)
+              : _btn('Buy farm (${_m(cost)})', engine.cash >= cost ? () => rules.tryBuyFarm(farm) : null);
+        } else if (canExpand) {
+          farmAction = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _tag('Owned {check}', Colors.green.shade100, Colors.green.shade900),
+              const SizedBox(width: 8),
+              expandLvlOk
+                  ? _btn(
+                      'Expand Lv.${farm.farmLevel + 1} (${_m(farm.nextExpandCost)})',
+                      expandCashOk ? () => engine.upgradeFarm(farm) : null,
+                      color: const Color(0xFFD97706),
+                    )
+                  : _tag(
+                      '{lock} Lv.${farm.nextExpandStoreLevel} (${_m(farm.nextExpandCost)})',
+                      Colors.grey.shade300,
+                      Colors.black87,
+                    ),
+            ],
+          );
+        } else {
+          farmAction = _tag('Max Size {star}', Colors.amber.shade100, Colors.orange.shade900);
+        }
+
         return _card(
           icon: productCatalog[farm.primaryProduct]!.ico,
-          title: farm.name,
-          desc: owned ? 'Yours! Harvest with the tool at the farm.' : (shelfOk ? 'Ready to buy.' : 'Unlock its shelf first.'),
+          title: owned ? '${farm.name} - Lv.${farm.farmLevel}' : farm.name,
+          desc: owned
+              ? 'Capacity: ${farm.farmCapacity} items (${farm.spots.length} spots, 4 each).'
+              : (shelfOk ? 'Ready to buy.' : 'Unlock its shelf first.'),
           color: owned ? Colors.green.shade50 : (shelfOk ? Colors.amber.shade50 : Colors.grey.shade100),
           border: owned ? Colors.green.shade300 : (shelfOk ? Colors.amber.shade400 : Colors.grey.shade300),
-          action: owned
-              ? _tag('Owned {check}', Colors.green.shade100, Colors.green.shade900)
-              : (!shelfOk
-                  ? _tag('{lock} Shelf locked', Colors.grey.shade300, Colors.black87)
-                  : _btn('Buy farm (${_m(cost)})', engine.cash >= cost ? () => rules.tryBuyFarm(farm) : null)),
+          action: farmAction,
         );
       }),
     ];
@@ -295,24 +325,53 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                     : null, color: Colors.purple.shade600)),
       ),
       _card(
+        icon: '{box}',
+        title: 'Carry Bag - Lv.${engine.playerCarryLevel}',
+        desc: 'Carry up to 3 different product types at once (${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}).',
+        color: Colors.amber.shade50,
+        border: Colors.amber.shade300,
+        action: engine.canUpgradePlayerCarry
+            ? _btn(
+                'Expand Lv.${engine.playerCarryLevel + 1} (${_m(engine.nextPlayerCarryUpgradeCost)})',
+                engine.cash >= engine.nextPlayerCarryUpgradeCost ? () => engine.upgradePlayerCarry() : null,
+                color: const Color(0xFFD97706),
+              )
+            : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
+      ),
+      _card(
         icon: '{hardhat}',
-        title: 'Stocker',
+        title: engine.isRestockerHired ? 'Stocker - Lv.${engine.restockerLevel}' : 'Stocker',
         badge: 'Level ${GameRules.stockerMinLevel}',
         desc: !stockerOk
             ? '{lock} Reach store level ${GameRules.stockerMinLevel} to hire.'
-            : 'Carries boxes from the floor to the shelves. Does NOT work the farm. Wage ${_m(SimulationEngine.wageRestocker)}/day.',
+            : (engine.isRestockerHired
+                ? 'Carries 3 types × ${engine.restockerCapPerType} (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
+                : 'Carries up to 3 product types (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
         color: stockerOk ? Colors.cyan.shade50 : Colors.grey.shade100,
         border: stockerOk ? Colors.cyan.shade200 : Colors.grey.shade300,
         action: !stockerOk
             ? null
             : (engine.isRestockerHired
-                ? SizedBox(
-                    width: 150,
-                    child: PixelToggle(
-                      label: 'On duty',
-                      value: engine.hasRestocker,
-                      onChanged: (v) => setState(() => engine.hasRestocker = v),
-                    ),
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 130,
+                        child: PixelToggle(
+                          label: 'On duty',
+                          value: engine.hasRestocker,
+                          onChanged: (v) => setState(() => engine.hasRestocker = v),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      engine.canUpgradeRestocker
+                          ? _btn(
+                              'Lv.${engine.restockerLevel + 1} (${_m(engine.nextRestockerUpgradeCost)})',
+                              engine.cash >= engine.nextRestockerUpgradeCost ? () => engine.upgradeRestocker() : null,
+                              color: const Color(0xFFD97706),
+                            )
+                          : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
+                    ],
                   )
                 : _btn('Hire (${_m(GameRules.stockerHireCost)})', engine.cash >= GameRules.stockerHireCost
                     ? () {

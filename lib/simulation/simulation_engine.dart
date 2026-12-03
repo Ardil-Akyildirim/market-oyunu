@@ -12,6 +12,10 @@ class SimulationEngine with ChangeNotifier {
   double totalRevenue = 0.0;
   int day = 1;
   int storeLevel = 1;
+
+  /// Mağaza seviyesi arttıkça satışlardan, kurye siparişlerinden ve ödüllerden kazanılan para artar.
+  /// Lv.1: x1.00, Lv.2: x1.25, Lv.3: x1.50, Lv.4: x1.75 ...
+  double get storeLevelEarningsMul => 1.0 + (storeLevel - 1) * 0.25;
   bool isStoreOpen = true;
 
   // Kasiyer ve Stokçu başlangıçta kapalıdır; market seviyesi arttıkça açılır ve işe alınır!
@@ -20,6 +24,45 @@ class SimulationEngine with ChangeNotifier {
   bool cashierFor(int i) => i < cashierCount && i < unlockedCheckoutCount;
   bool hasRestocker = false;
   bool isRestockerHired = false;
+  static const int maxRestockerLevel = 3;
+  int restockerLevel = 1;
+
+  /// Taşıyıcının her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8.
+  int get restockerCapPerType => 2 + 2 * restockerLevel.clamp(1, maxRestockerLevel);
+  bool get canUpgradeRestocker => isRestockerHired && restockerLevel < maxRestockerLevel;
+  double get nextRestockerUpgradeCost {
+    switch (restockerLevel) {
+      case 1:
+        return 220.0;
+      case 2:
+        return 480.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  bool upgradeRestocker() {
+    if (!canUpgradeRestocker) return false;
+    final cost = nextRestockerUpgradeCost;
+    if (cash < cost) {
+      _sfx('error');
+      spawnParticle(restocker.x, restocker.y - 30, '⚠️ \$${cost.toInt()} required!', Colors.redAccent, size: 15);
+      return false;
+    }
+    cash -= cost;
+    restockerLevel++;
+    _sfx('cash');
+    final c = restockerCapPerType;
+    spawnParticle(
+      restocker.x,
+      restocker.y - 34,
+      '⬆️ Stocker Lv.$restockerLevel ($c/$c/$c cap)!',
+      Colors.cyanAccent,
+      size: 16,
+    );
+    notifyListeners();
+    return true;
+  }
 
   // DEVAASA HARİTA BOYUTLARI (2000 x 1880 - Geniş Cadde + Büyük Market + 2 Sıralı Arka Bahçe Çiftlik Vadisi)
   final double worldWidth = 2000;
@@ -58,7 +101,74 @@ class SimulationEngine with ChangeNotifier {
   double moveDirY = 0;
   double playerAngle = 0;
   double walkAnimTime = 0;
-  CarriedBox? carriedBox;
+  List<CarriedBox> carriedBoxes = [];
+  CarriedBox? get carriedBox => carriedBoxes.isNotEmpty ? carriedBoxes.first : null;
+  set carriedBox(CarriedBox? v) {
+    if (v == null) {
+      carriedBoxes.clear();
+    } else {
+      carriedBoxes = [v];
+    }
+  }
+
+  static const int maxPlayerCarryLevel = 3;
+  int playerCarryLevel = 1;
+
+  /// Oyuncunun her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (en fazla 3 farklı tür).
+  int get playerCarryCapPerType => 2 + 2 * playerCarryLevel.clamp(1, maxPlayerCarryLevel);
+  bool get canUpgradePlayerCarry => playerCarryLevel < maxPlayerCarryLevel;
+  double get nextPlayerCarryUpgradeCost {
+    switch (playerCarryLevel) {
+      case 1:
+        return 220.0;
+      case 2:
+        return 480.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  bool upgradePlayerCarry() {
+    if (!canUpgradePlayerCarry) return false;
+    final cost = nextPlayerCarryUpgradeCost;
+    if (cash < cost) {
+      _sfx('error');
+      spawnParticle(playerX, playerY - 30, '⚠️ \$${cost.toInt()} required!', Colors.redAccent, size: 15);
+      return false;
+    }
+    cash -= cost;
+    playerCarryLevel++;
+    _sfx('cash');
+    final c = playerCarryCapPerType;
+    spawnParticle(
+      playerX,
+      playerY - 36,
+      '🎒 Carry Bag Lv.$playerCarryLevel ($c/$c/$c)!',
+      Colors.amberAccent,
+      size: 16,
+    );
+    notifyListeners();
+    return true;
+  }
+
+  CarriedBox? carriedBoxFor(SimProductType t, {bool allowCourierPackage = false}) {
+    for (final b in carriedBoxes) {
+      if (b.productType == t && (allowCourierPackage || !b.isCourierPackage)) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  bool canCarryMoreOf(SimProductType t) {
+    final existing = carriedBoxFor(t);
+    if (existing != null) return existing.currentCount < existing.maxCount;
+    return carriedBoxes.length < 3;
+  }
+
+  void removeCarriedBox(CarriedBox b) {
+    carriedBoxes.remove(b);
+  }
 
   // Oyuncunun Elindeki Çiftlik Aleti (🧺 Süt Kovası, 🌾 Hasat Tırpanı, 🧺 Yumurta Kovası)
   // Sadece çiftliğin içindeyken taşınır; çiftlikten çıkınca otomatik bırakılır!
@@ -345,13 +455,11 @@ class SimulationEngine with ChangeNotifier {
         spots: [
           FarmHarvestSpot(id: 'crop_0', index: 0, x: 960, y: 1242, productType: SimProductType.flour, regrowDuration: 4.8),
           FarmHarvestSpot(id: 'crop_1', index: 1, x: 1062, y: 1248, productType: SimProductType.flour, regrowDuration: 5.7),
-          FarmHarvestSpot(id: 'crop_2', index: 2, x: 1162, y: 1242, productType: SimProductType.flour, regrowDuration: 6.6),
-          FarmHarvestSpot(id: 'crop_3', index: 3, x: 960, y: 1362, productType: SimProductType.flour, regrowDuration: 7.5),
-          FarmHarvestSpot(id: 'crop_4', index: 4, x: 1062, y: 1368, productType: SimProductType.flour, regrowDuration: 8.4),
-          FarmHarvestSpot(id: 'crop_5', index: 5, x: 1162, y: 1362, productType: SimProductType.flour, regrowDuration: 9.2),
+          FarmHarvestSpot(id: 'crop_2', index: 2, x: 960, y: 1362, productType: SimProductType.flour, regrowDuration: 6.6),
+          FarmHarvestSpot(id: 'crop_3', index: 3, x: 1062, y: 1368, productType: SimProductType.flour, regrowDuration: 7.5),
         ],
-        readyBoxes: 6,
-        maxBoxes: 6,
+        readyBoxes: 1,
+        maxBoxes: 4,
         productionDuration: 6.0,
       ),
       FarmProducer(
@@ -669,6 +777,53 @@ class SimulationEngine with ChangeNotifier {
     return true;
   }
 
+  /// Çiftlikleri para ve mağaza seviyesi arttıkça büyütür (4 -> 8 -> 12 -> 16 kapasite + alan artar).
+  bool upgradeFarm(FarmProducer farm, {Offset? feedbackPos}) {
+    final pos = feedbackPos ?? farm.rect.center;
+    if (!farm.isUnlocked || !farm.canExpandMore) return false;
+
+    final reqLevel = farm.nextExpandStoreLevel;
+    final cost = farm.nextExpandCost;
+
+    if (storeLevel < reqLevel) {
+      _sfx('error');
+      spawnParticle(
+        pos.dx,
+        pos.dy - 14,
+        '🔒 Store Level $reqLevel Required!',
+        Colors.orangeAccent,
+        size: 15,
+      );
+      return false;
+    }
+    if (cash < cost) {
+      _sfx('error');
+      spawnParticle(
+        pos.dx,
+        pos.dy - 14,
+        '⚠️ \$${cost.toInt()} required!',
+        Colors.redAccent,
+        size: 15,
+      );
+      return false;
+    }
+
+    cash -= cost;
+    farm.farmLevel++;
+    farm.applyLevelGeometry();
+    farm.readyBoxes = farm.readySpotCount;
+    _sfx('cash');
+    spawnParticle(
+      farm.rect.center.dx,
+      farm.rect.top - 14,
+      '⬆️ ${farm.name} Lv.${farm.farmLevel} (${farm.farmCapacity} cap)!',
+      Colors.amberAccent,
+      size: 17,
+    );
+    notifyListeners();
+    return true;
+  }
+
   void setTargetMove(double wx, double wy, {bool clearPendingFarm = true}) {
     if (clearPendingFarm) {
       pendingAutoFarmId = null;
@@ -931,6 +1086,8 @@ class SimulationEngine with ChangeNotifier {
         'cashierCount': cashierCount,
         'hasRestocker': hasRestocker,
         'isRestockerHired': isRestockerHired,
+        'restockerLevel': restockerLevel,
+        'playerCarryLevel': playerCarryLevel,
         'nightsSurvived': nightsSurvived,
         'rules': rules.toJson(),
         'shelves': {
@@ -939,6 +1096,12 @@ class SimulationEngine with ChangeNotifier {
               'unlocked': s.isUnlocked,
               'stock': s.currentStock,
               'level': s.shelfLevel,
+            },
+        },
+        'farms': {
+          for (final f in farmProducers)
+            f.id: {
+              'level': f.farmLevel,
             },
         },
       };
@@ -951,6 +1114,8 @@ class SimulationEngine with ChangeNotifier {
     cashierCount = ((m['cashierCount'] as num?)?.toInt() ?? (m['hasAutoCashier'] == true ? 1 : 0)).clamp(0, 3).toInt();
     hasRestocker = m['hasRestocker'] == true;
     isRestockerHired = m['isRestockerHired'] == true;
+    restockerLevel = ((m['restockerLevel'] as num?)?.toInt() ?? 1).clamp(1, maxRestockerLevel);
+    playerCarryLevel = ((m['playerCarryLevel'] as num?)?.toInt() ?? 1).clamp(1, maxPlayerCarryLevel);
     nightsSurvived = (m['nightsSurvived'] as num?)?.toInt() ?? 0;
     final rm = m['rules'];
     if (rm is Map<String, dynamic>) rules.fromJson(rm);
@@ -974,8 +1139,16 @@ class SimulationEngine with ChangeNotifier {
         }
       }
     }
+    final fm = m['farms'];
     for (final f in farmProducers) {
       f.isUnlocked = rules.farmsOwned.contains(f.id);
+      if (fm is Map && fm[f.id] is Map) {
+        f.farmLevel = ((fm[f.id]['level'] as num?)?.toInt() ?? 1).clamp(1, FarmProducer.maxFarmLevel);
+      } else {
+        f.farmLevel = 1;
+      }
+      f.applyLevelGeometry();
+      f.readyBoxes = f.readySpotCount;
     }
     phase = DayPhase.day;
     phaseTimer = 0.0;
@@ -1430,7 +1603,7 @@ class SimulationEngine with ChangeNotifier {
         t.carried = 0;
       }
       nightThievesRepelled++;
-      final bounty = (15.0 * rules.bountyMul).roundToDouble();
+      final bounty = (15.0 * rules.bountyMul * storeLevelEarningsMul).roundToDouble();
       cash += bounty;
       nightBounty += bounty;
       spawnParticle(t.x, t.y - 46, 'Thief driven off! +\$${bounty.toStringAsFixed(0)}', Colors.greenAccent, size: 16);
@@ -1475,7 +1648,7 @@ class SimulationEngine with ChangeNotifier {
           restockerAtHome = false;
           restocker.x = worldWidth / 2;
           restocker.y = 70;
-          restocker.carriedBox = null;
+          restocker.clearCarried();
           restocker.equippedTool = null;
         }
         _updateRestocker(dt);
@@ -1570,7 +1743,8 @@ class SimulationEngine with ChangeNotifier {
     if (!isCheeseUnlocked) return false;
 
     // 1. Oyuncunun elinde Süt varsa makineye döksün!
-    if (carriedBox != null && carriedBox!.productType == SimProductType.milk && carriedBox!.currentCount > 0) {
+    final milkBox = carriedBoxFor(SimProductType.milk);
+    if (milkBox != null && milkBox.currentCount > 0) {
       if (cheeseMachineMilkInput + cheeseMachineReadyBoxes >= cheeseMachineMaxBoxes) {
         spawnParticle(
           cheeseMachineRect.center.dx,
@@ -1580,7 +1754,7 @@ class SimulationEngine with ChangeNotifier {
         );
         return false;
       }
-      carriedBox = null;
+      removeCarriedBox(milkBox);
       playerTool = null;
       cheeseMachineMilkInput++;
       spawnParticle(
@@ -1594,21 +1768,26 @@ class SimulationEngine with ChangeNotifier {
       return true;
     }
 
-    // 2. Makinede hazır Tulum Peyniri varsa ve oyuncunun eli boşsa peyniri alsın!
-    if (carriedBox == null && cheeseMachineReadyBoxes > 0) {
-      final def = productCatalog[SimProductType.cheese]!;
+    // 2. Makinede hazır Tulum Peyniri varsa ve oyuncuda boş taşıma slotu varsa peyniri alsın!
+    if (canCarryMoreOf(SimProductType.cheese) && cheeseMachineReadyBoxes > 0) {
+      final cap = playerCarryCapPerType;
       cheeseMachineReadyBoxes--;
       playerTool = null;
-      carriedBox = CarriedBox(
-        productType: SimProductType.cheese,
-        currentCount: def.boxSize,
-        maxCount: def.boxSize,
-        isFromFarm: true,
-      );
+      final existing = carriedBoxFor(SimProductType.cheese);
+      if (existing == null) {
+        carriedBoxes.add(CarriedBox(
+          productType: SimProductType.cheese,
+          currentCount: cap,
+          maxCount: cap,
+          isFromFarm: true,
+        ));
+      } else {
+        existing.currentCount = min(existing.maxCount, existing.currentCount + cap);
+      }
       spawnParticle(
         cheeseMachineRect.center.dx,
         cheeseMachineRect.top - 18,
-        '🧀 +${def.boxSize} Tulum Cheese Collected!',
+        '🧀 +$cap Tulum Cheese Collected!',
         Colors.amberAccent,
         size: 16,
       );
@@ -1657,19 +1836,15 @@ class SimulationEngine with ChangeNotifier {
 
   void startAutoFarmHarvest(FarmProducer farm, {Offset? preferredPos}) {
     if (!farm.isUnlocked) return;
-    if (carriedBox != null) {
-      final isCompatible = _isProductFromFarm(carriedBox!.productType, farm) &&
-          carriedBox!.currentCount < carriedBox!.maxCount;
-      if (!isCompatible) {
-        spawnParticle(
-          playerX,
-          playerY - 35,
-          '⚠️ Put what you are holding on the store shelf first!',
-          Colors.orangeAccent,
-          size: 15,
-        );
-        return;
-      }
+    if (!canCarryMoreOf(farm.primaryProduct)) {
+      spawnParticle(
+        playerX,
+        playerY - 35,
+        '⚠️ Carry slots full (max 3 types)! Stack on shelves first.',
+        Colors.orangeAccent,
+        size: 15,
+      );
+      return;
     }
 
     // 1. Oyuncunun elinde bu alanın ekipmanı (Süt Kovası / Tırpan / Yumurta Kovası) yoksa önce standa gidip alsın!
@@ -1784,9 +1959,13 @@ class SimulationEngine with ChangeNotifier {
     }
 
     // 2. TARLADAN / ÇİFTLİKTEN ÇIKTIĞINDA ÇAPAYI VE KOVAYI OTOMATİK BIRAK!
+    // (Kova standının hemen yanında dururken bırakmasın!)
     if (playerTool != null) {
       final insideMatchingFarm = farmProducers.any(
-        (f) => f.isUnlocked && f.requiredTool == playerTool && f.rect.inflate(10).contains(playerPos),
+        (f) =>
+            f.isUnlocked &&
+            f.requiredTool == playerTool &&
+            (f.rect.inflate(14).contains(playerPos) || (playerPos - f.toolStandPos).distance < 85),
       );
       final walkingIntoMatchingFarm = pendingAutoFarmId != null &&
           farmProducers.any((f) => f.id == pendingAutoFarmId && f.requiredTool == playerTool);
@@ -1813,10 +1992,7 @@ class SimulationEngine with ChangeNotifier {
         pendingAutoFarmId = null;
       }
 
-      if (carriedBox != null) {
-        if (!_isProductFromFarm(carriedBox!.productType, farm)) continue;
-        if (carriedBox!.currentCount >= carriedBox!.maxCount) continue;
-      }
+      if (!canCarryMoreOf(farm.primaryProduct)) continue;
 
       // WASD / D-pad ile doğrudan çiftliğin içine yürüdüyse ekipmanı otomatik eline alsın
       if (playerTool != farm.requiredTool) {
@@ -1852,31 +2028,34 @@ class SimulationEngine with ChangeNotifier {
 
           final SimProductType harvestedProd = farm.primaryProduct;
           final def = productCatalog[harvestedProd]!;
-          final int gain = (def.boxSize / 2).ceil(); // 2 nokta = 1 tam dolu kova / çuval!
+          const int gain = 4; // Her hasat noktası 4 adet verir
+          final int bucketCap = playerCarryCapPerType; // Lv1: 4, Lv2: 6, Lv3: 8 (4/4/4 -> 6/6/6 -> 8/8/8)
 
-          if (carriedBox == null) {
-            carriedBox = CarriedBox(
+          final existingBox = carriedBoxFor(harvestedProd);
+          if (existingBox == null) {
+            carriedBoxes.add(CarriedBox(
               productType: harvestedProd,
-              currentCount: gain,
-              maxCount: def.boxSize,
+              currentCount: min(gain, bucketCap),
+              maxCount: bucketCap,
               isFromFarm: true,
-            );
+            ));
           } else {
-            carriedBox!.currentCount = min(carriedBox!.maxCount, carriedBox!.currentCount + gain);
+            existingBox.currentCount = min(existingBox.maxCount, existingBox.currentCount + gain);
           }
 
-          final isFull = carriedBox!.currentCount >= carriedBox!.maxCount;
+          final activeCarried = carriedBoxFor(harvestedProd)!;
+          final isFull = activeCarried.currentCount >= activeCarried.maxCount;
           if (isFull) {
             pendingAutoFarmId = null;
             playerTool = null;
 
-            String msg = '${def.emoji} ${def.name} Harvested! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+            String msg = '${def.emoji} ${def.name} Harvested! (${activeCarried.currentCount}/${activeCarried.maxCount})';
             if (farm.zoneType == FarmZoneType.barn) {
-              msg = '🥛 Milk Bucket Full! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+              msg = '🥛 Milk Bucket Full! (${activeCarried.currentCount}/${activeCarried.maxCount})';
             } else if (farm.primaryProduct == SimProductType.flour) {
-              msg = '🌾 Wheat Harvested with Hoe! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+              msg = '🌾 Wheat Harvested with Hoe! (${activeCarried.currentCount}/${activeCarried.maxCount})';
             } else if (farm.zoneType == FarmZoneType.coop) {
-              msg = '🥚 Egg Bucket Full! (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+              msg = '🥚 Egg Bucket Full! (${activeCarried.currentCount}/${activeCarried.maxCount})';
             }
             spawnParticle(playerX, playerY - 40, msg, Colors.greenAccent, size: 15);
 
@@ -1890,7 +2069,7 @@ class SimulationEngine with ChangeNotifier {
               pendingDeliverMilkToCheese = true;
             }
           } else {
-            final stepMsg = '+$gain ${def.emoji} ${def.name} (${carriedBox!.currentCount}/${carriedBox!.maxCount})';
+            final stepMsg = '+$gain ${def.emoji} ${def.name} (${activeCarried.currentCount}/${activeCarried.maxCount})';
             spawnParticle(playerX, playerY - 36, stepMsg, Colors.lightGreenAccent, size: 15);
 
             if (moveDirX == 0 && moveDirY == 0) {
@@ -2032,7 +2211,7 @@ class SimulationEngine with ChangeNotifier {
     final chosenProd = available[random.nextInt(available.length)];
     final def = productCatalog[chosenProd]!;
     final qty = 3 + random.nextInt(4);
-    final reward = (def.retailPrice * qty * 2.2).roundToDouble();
+    final reward = (def.retailPrice * qty * 2.2 * storeLevelEarningsMul).roundToDouble();
 
     final onlineNames = ['QuickBite #402', 'FastMarket #108', 'Local Courier #85', 'Urgent Parcel #219', 'VIP Order #77'];
     activeCourierOrder = CourierOrder(
@@ -2674,7 +2853,7 @@ class SimulationEngine with ChangeNotifier {
   /// At night the restocker walks out of the front door and goes home.
   void _restockerGoHome(double dt) {
     if (restockerAtHome) return;
-    restocker.carriedBox = null;
+    restocker.clearCarried();
     restocker.equippedTool = null;
     restocker.statusText = 'Going home';
     final wp = _getStoreSmartWaypoint(restocker.x, restocker.y, worldWidth / 2, 20);
@@ -2698,99 +2877,151 @@ class SimulationEngine with ChangeNotifier {
   void _updateRestocker(double dt) {
     const double workerSpeed = 165.0;
     final doorCenter = worldWidth / 2;
+    final int capPerType = restockerCapPerType;
 
-    // En çok stoğa ihtiyacı olan açık rafı bul
-    StoreShelf? needyShelf;
-    double lowestRatio = 0.999; // any shelf with a free slot is worth a trip
-    for (final s in shelves) {
-      if (!s.isUnlocked) continue;
-      final ratio = s.currentStock / s.maxCapacity;
-      if (ratio < lowestRatio) {
-        lowestRatio = ratio;
-        needyShelf = s;
-      }
-    }
+    // İhtiyacı olan açık rafları doluluk oranına göre sırala
+    final List<StoreShelf> needyShelves = shelves
+        .where((s) => s.isUnlocked && s.currentStock < s.maxCapacity)
+        .toList()
+      ..sort((a, b) => (a.currentStock / a.maxCapacity).compareTo(b.currentStock / b.maxCapacity));
 
-    // Eğer Tulum Peyniri rafı stok bekliyorsa ve Stokçu Ali'nin elinde tam dolu Süt varsa -> Sütü Peynir Makinesine götürsün!
-    if (needyShelf != null &&
-        needyShelf.assignedProduct == SimProductType.cheese &&
-        restocker.carriedBox != null &&
-        restocker.carriedBox!.productType == SimProductType.milk &&
-        restocker.carriedBox!.currentCount >= restocker.carriedBox!.maxCount) {
-      restocker.equippedTool = null;
+    // Boş taşıma slotu varsa ve alınabilecek farklı bir ürün kaynağı mevcutsa önce topla (en fazla 3 farklı tür, her biri capPerType kadar)
+    if (restocker.carriedBoxes.length < RestockerWorker.maxCarryTypes) {
+      for (final shelf in needyShelves) {
+        final SimProductType wantedProd = shelf.assignedProduct;
+        if (restocker.hasProductType(wantedProd)) continue;
+        final def = productCatalog[wantedProd]!;
 
-      // Önce ahırın içindeyse kapıdan çıksın
-      for (final f in farmProducers) {
-        if (f.rect.inflate(8).contains(Offset(restocker.x, restocker.y))) {
-          _moveWorkerTowards(f.gateCenter.dx, f.rect.top - 24, workerSpeed, dt);
-          restocker.statusText = '🥛 Taking Milk to the Cheese Machine';
+        // 1) Yerdeki teslimat kolisi
+        DeliveryBox? matchingBox;
+        for (final b in deliveryBoxes) {
+          if (b.productType == wantedProd && b.currentCount > 0) {
+            matchingBox = b;
+            break;
+          }
+        }
+        if (matchingBox != null) {
+          restocker.equippedTool = null;
+          _moveWorkerTowards(matchingBox.x, matchingBox.y, workerSpeed, dt);
+          restocker.statusText = '📦 Getting ${def.emoji} (${restocker.carriedBoxes.length + 1}/3)';
+          if ((restocker.x - matchingBox.x).abs() < 24 && (restocker.y - matchingBox.y).abs() < 24) {
+            final take = min(capPerType, matchingBox.currentCount);
+            restocker.carriedBoxes.add(
+              CarriedBox(productType: wantedProd, currentCount: take, maxCount: capPerType),
+            );
+            matchingBox.currentCount -= take;
+            if (matchingBox.currentCount <= 0) {
+              deliveryBoxes.remove(matchingBox);
+            }
+          }
+          return;
+        }
+
+        // 2) Arka kapıdaki çiftlik kasası
+        if (rules.crateCount(wantedProd) > 0) {
+          restocker.equippedTool = null;
+          final cp = rules.crateSpot;
+          _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
+          restocker.statusText = '📦 Getting ${def.emoji} from Crate (${restocker.carriedBoxes.length + 1}/3)';
+          if ((restocker.x - cp.dx).abs() < 36 && (restocker.y - (cp.dy + 24)).abs() < 36) {
+            final n = rules.crateTake(wantedProd, capPerType);
+            if (n > 0) {
+              restocker.carriedBoxes.add(
+                CarriedBox(productType: wantedProd, currentCount: n, maxCount: capPerType),
+              );
+            }
+          }
+          return;
+        }
+
+        // 3) Peynir makinesi hazırsa peynir al
+        if (wantedProd == SimProductType.cheese && isCheeseUnlocked && cheeseMachineReadyBoxes > 0) {
+          restocker.equippedTool = null;
+          if (restocker.y < 980 && (restocker.x - doorCenter).abs() > 95) {
+            _moveWorkerTowards(doorCenter, 1010, workerSpeed, dt);
+            return;
+          }
+          final mx = cheeseMachineRect.center.dx;
+          final my = cheeseMachineRect.bottom + 18;
+          _moveWorkerTowards(mx, my, workerSpeed, dt);
+          restocker.statusText = '🧀 Taking Cheese (${restocker.carriedBoxes.length + 1}/3)';
+          if ((restocker.x - mx).abs() < 26 && (restocker.y - my).abs() < 26) {
+            cheeseMachineReadyBoxes--;
+            restocker.carriedBoxes.add(
+              CarriedBox(
+                productType: SimProductType.cheese,
+                currentCount: capPerType,
+                maxCount: capPerType,
+                isFromFarm: true,
+              ),
+            );
+            spawnParticle(mx, cheeseMachineRect.top - 14, '👷 +$capPerType 🧀 Taken', Colors.amberAccent, size: 13);
+          }
           return;
         }
       }
-
-      final mx = cheeseMachineRect.center.dx;
-      final my = cheeseMachineRect.bottom + 18;
-      _moveWorkerTowards(mx, my, workerSpeed, dt);
-      restocker.statusText = '🥛➔🧀 Pouring Milk into the Cheese Machine';
-
-      if ((restocker.x - mx).abs() < 26 && (restocker.y - my).abs() < 26) {
-        restocker.carriedBox = null;
-        cheeseMachineMilkInput++;
-        spawnParticle(mx, cheeseMachineRect.top - 14, '👷 🥛➔🧀 Milk Added to the Machine', Colors.cyanAccent, size: 13);
-      }
-      return;
     }
 
-    // 1. Elinde ürün varsa (tam dolu veya çiftlikten çıkmışsa) ilgili rafa götürüp TEK TEK dizsin
-    if (restocker.carriedBox != null &&
-        restocker.carriedBox!.currentCount > 0 &&
-        (restocker.carriedBox!.currentCount >= restocker.carriedBox!.maxCount ||
-            restocker.equippedTool == null)) {
-      restocker.equippedTool = null; // Çiftlikten çıkarken tırpanı/kovayı bırak!
-      final box = restocker.carriedBox!;
-      final targetShelf = shelves.firstWhere(
-        (s) => s.isUnlocked && s.assignedProduct == box.productType,
-        orElse: () => shelves.first,
-      );
+    // Taşınan ürünler varsa sırayla ilgili raflara götürüp TEK TEK dizsin
+    restocker.carriedBoxes.removeWhere((b) => b.currentCount <= 0);
+    if (restocker.carriedBoxes.isNotEmpty) {
+      restocker.equippedTool = null;
+      // Boş yeri olan bir rafa ait kutuyu seç
+      CarriedBox? activeBox;
+      StoreShelf? targetShelf;
+      for (final b in restocker.carriedBoxes) {
+        final match = shelves.where((s) => s.isUnlocked && s.assignedProduct == b.productType && s.currentStock < s.maxCapacity);
+        if (match.isNotEmpty) {
+          activeBox = b;
+          targetShelf = match.first;
+          break;
+        }
+      }
+
+      if (activeBox == null || targetShelf == null) {
+        // Hiçbir taşınan ürünün rafında yer kalmadıysa elde kalanları temizle
+        restocker.clearCarried();
+        restocker.statusText = '👍 All Shelves Are Full';
+        return;
+      }
 
       for (final f in farmProducers) {
         if (!f.isUnlocked) continue;
         if (f.rect.inflate(8).contains(Offset(restocker.x, restocker.y))) {
           _moveWorkerTowards(f.gateCenter.dx, f.rect.top - 24, workerSpeed, dt);
-          restocker.statusText = '${box.containerEmoji} Leaving the Farm';
+          restocker.statusText = '${activeBox.containerEmoji} Leaving the Farm';
           return;
         }
       }
 
-      // 2. sıradaki meyve/sebze tarlalarından (y > 1460) üst bahçeye çıkarken 1. sıra çiftliklerin arasındaki koridordan geç!
       if (restocker.y > 1460) {
         final corridorX = (restocker.x - 680).abs() < (restocker.x - 1320).abs() ? 680.0 : 1320.0;
         if ((restocker.x - corridorX).abs() > 45) {
           _moveWorkerTowards(corridorX, 1505, workerSpeed, dt);
-          restocker.statusText = '${box.containerEmoji} Walking the Garden Corridor';
+          restocker.statusText = '${activeBox.containerEmoji} Walking the Garden Corridor';
           return;
         }
         _moveWorkerTowards(corridorX, 1100, workerSpeed, dt);
-        restocker.statusText = '${box.containerEmoji} Heading to the Store';
+        restocker.statusText = '${activeBox.containerEmoji} Heading to the Store';
         return;
       }
 
       if (restocker.y > 995 && (restocker.x - doorCenter).abs() > 90) {
         _moveWorkerTowards(doorCenter, 975, workerSpeed, dt);
-        restocker.statusText = '${box.containerEmoji} Carrying to the Store';
+        restocker.statusText = '${activeBox.containerEmoji} Carrying to the Store';
         return;
       }
 
       final tx = targetShelf.rect.center.dx;
       final ty = targetShelf.rect.bottom + 24;
       _moveWorkerTowards(tx, ty, workerSpeed, dt);
-      final def = productCatalog[box.productType]!;
-      restocker.statusText = '${box.containerEmoji} Stacking ${def.emoji} ${def.name} One by One';
+      final def = productCatalog[activeBox.productType]!;
+      restocker.statusText = '${activeBox.containerEmoji} Stacking ${def.emoji} ${def.name} (${restocker.carriedBoxes.length} types)';
 
       if ((restocker.x - tx).abs() < 24 && (restocker.y - ty).abs() < 24) {
         final space = targetShelf.maxCapacity - targetShelf.currentStock;
         if (space <= 0) {
-          restocker.carriedBox = null;
+          restocker.carriedBoxes.remove(activeBox);
           restocker.statusText = '✅ Shelf Filled';
           return;
         }
@@ -2801,7 +3032,7 @@ class SimulationEngine with ChangeNotifier {
           targetShelf.stockStepTimer = 0.0;
           final slotIdx = targetShelf.currentStock;
           targetShelf.currentStock++;
-          box.currentCount--;
+          activeBox.currentCount--;
           targetShelf.lastPlacedBounceTimer = 1.0;
           final dest = getShelfItemSlotPos(targetShelf, slotIdx);
           flyingShelfItems.add(
@@ -2813,126 +3044,25 @@ class SimulationEngine with ChangeNotifier {
             ),
           );
           spawnParticle(dest.dx, dest.dy - 8, '👷 +1 ${def.emoji}', Colors.cyanAccent, size: 12);
-          if (box.currentCount <= 0 || targetShelf.currentStock >= targetShelf.maxCapacity) {
-            restocker.carriedBox = null;
-            restocker.statusText = '✅ Shelf Filled';
+          if (activeBox.currentCount <= 0 || targetShelf.currentStock >= targetShelf.maxCapacity) {
+            restocker.carriedBoxes.remove(activeBox);
+            restocker.statusText = restocker.carriedBoxes.isEmpty ? '✅ Shelf Filled' : '📦 Next Shelf!';
           }
         }
       }
       return;
     }
 
-    if (needyShelf == null) {
-      restocker.equippedTool = null;
-      for (final f in farmProducers) {
-        if (f.rect.inflate(8).contains(Offset(restocker.x, restocker.y))) {
-          _moveWorkerTowards(f.gateCenter.dx, f.rect.top - 24, workerSpeed, dt);
-          return;
-        }
-      }
-      _moveWorkerTowards(1160, 620, workerSpeed * 0.7, dt);
-      restocker.statusText = '👍 All Shelves Are Full';
-      return;
-    }
-
-    SimProductType wantedProd = needyShelf.assignedProduct;
-    SimProductDef def = productCatalog[wantedProd]!;
-
-    // Önce yerde bu üründen teslimat kolisi var mı?
-    if (restocker.carriedBox == null) {
-      DeliveryBox? matchingBox;
-      for (final b in deliveryBoxes) {
-        if (b.productType == wantedProd) {
-          matchingBox = b;
-          break;
-        }
-      }
-
-      if (matchingBox != null) {
-        restocker.equippedTool = null;
-        _moveWorkerTowards(matchingBox.x, matchingBox.y, workerSpeed, dt);
-        restocker.statusText = '📦 Going to Get a ${def.emoji} Box';
-        if ((restocker.x - matchingBox.x).abs() < 24 && (restocker.y - matchingBox.y).abs() < 24) {
-          restocker.carriedBox = CarriedBox(
-            productType: matchingBox.productType,
-            currentCount: matchingBox.currentCount,
-            maxCount: matchingBox.maxCount,
-          );
-          deliveryBoxes.remove(matchingBox);
-        }
+    // Ne taşınacak ürün var ne de bekleyen kaynak; boşta bekle
+    restocker.equippedTool = null;
+    for (final f in farmProducers) {
+      if (f.rect.inflate(8).contains(Offset(restocker.x, restocker.y))) {
+        _moveWorkerTowards(f.gateCenter.dx, f.rect.top - 24, workerSpeed, dt);
         return;
       }
     }
-
-    // The farm crate by the back door: grab what an open shelf needs.
-    if (restocker.carriedBox == null && needyShelf.isUnlocked && rules.crateCount(wantedProd) > 0) {
-      restocker.equippedTool = null;
-      final cp = rules.crateSpot;
-      _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
-      restocker.statusText = '📦 Getting ${def.emoji} from the Farm Crate';
-      if ((restocker.x - cp.dx).abs() < 36 && (restocker.y - (cp.dy + 24)).abs() < 36) {
-        final n = rules.crateTake(wantedProd, def.boxSize);
-        if (n > 0) {
-          restocker.carriedBox = CarriedBox(productType: wantedProd, currentCount: n, maxCount: def.boxSize);
-        }
-      }
-      return;
-    }
-
-    // 🧀 Eğer Tulum Peyniri gerekiyorsa Peynir Makinesini kontrol et!
-    if (wantedProd == SimProductType.cheese && isCheeseUnlocked) {
-      if (cheeseMachineReadyBoxes > 0 && restocker.carriedBox == null) {
-        restocker.equippedTool = null;
-        if (restocker.y < 980 && (restocker.x - doorCenter).abs() > 95) {
-          _moveWorkerTowards(doorCenter, 1010, workerSpeed, dt);
-          return;
-        }
-        final mx = cheeseMachineRect.center.dx;
-        final my = cheeseMachineRect.bottom + 18;
-        _moveWorkerTowards(mx, my, workerSpeed, dt);
-        restocker.statusText = '🧀 Taking Cheese from the Cheese Machine';
-        if ((restocker.x - mx).abs() < 26 && (restocker.y - my).abs() < 26) {
-          cheeseMachineReadyBoxes--;
-          restocker.carriedBox = CarriedBox(
-            productType: SimProductType.cheese,
-            currentCount: def.boxSize,
-            maxCount: def.boxSize,
-            isFromFarm: true,
-          );
-          spawnParticle(mx, cheeseMachineRect.top - 14, '👷 +${def.boxSize} 🧀 Taken', Colors.amberAccent, size: 13);
-        }
-        return;
-      } else if (cheeseMachineMilkInput > 0 && restocker.carriedBox == null) {
-        restocker.equippedTool = null;
-        final mx = cheeseMachineRect.center.dx;
-        final my = cheeseMachineRect.bottom + 18;
-        _moveWorkerTowards(mx, my, workerSpeed * 0.7, dt);
-        restocker.statusText = '⏳ Waiting for the Cheese to Be Ready';
-        return;
-      } else {
-        // Peynir makinesine dökmek için önce Ahırdan Süt sağsın!
-        wantedProd = SimProductType.milk;
-        def = productCatalog[wantedProd]!;
-      }
-    }
-
-    // Yoksa arka bahçedeki uygun çiftlik tesisine (Ahır, Tarlalar, Elma Bahçesi, Kümes) gitsin
-    // The stocker never touches the farm: the Farmer drops the harvest at the back door.
-    {
-      restocker.equippedTool = null;
-      if (restocker.carriedBox != null && restocker.carriedBox!.currentCount > 0) {
-        restocker.carriedBox = CarriedBox(
-          productType: restocker.carriedBox!.productType,
-          currentCount: restocker.carriedBox!.currentCount,
-          maxCount: restocker.carriedBox!.currentCount,
-          isFromFarm: true,
-        );
-        return;
-      }
-      _moveWorkerTowards(1160, 620, workerSpeed * 0.6, dt);
-      restocker.statusText = '⏳ Waiting for a Delivery';
-      return;
-    }
+    _moveWorkerTowards(1160, 620, workerSpeed * 0.6, dt);
+    restocker.statusText = needyShelves.isEmpty ? '👍 All Shelves Are Full' : '⏳ Waiting for a Delivery';
   }
 
   void _moveWorkerTowards(double tx, double ty, double speed, double dt) {
@@ -4410,13 +4540,12 @@ class SimulationEngine with ChangeNotifier {
       }
 
       final bool playerNearShelf = shelf.rect.inflate(48).contains(playerPos);
+      final playerMatchingBox = carriedBoxFor(shelf.assignedProduct);
       final bool playerStockingThis = playerNearShelf &&
-          carriedBox != null &&
-          !carriedBox!.isCourierPackage &&
-          !carriedBox!.isPickedFromShelf &&
-          carriedBox!.productType == shelf.assignedProduct &&
+          playerMatchingBox != null &&
+          !playerMatchingBox.isPickedFromShelf &&
           shelf.currentStock < shelf.maxCapacity &&
-          carriedBox!.currentCount > 0;
+          playerMatchingBox.currentCount > 0;
 
       final bool playerCloselyInspecting = shelf.rect.inflate(34).contains(playerPos);
 
@@ -4463,13 +4592,13 @@ class SimulationEngine with ChangeNotifier {
   }
 
   void _stockSingleItemFromPlayer(StoreShelf shelf) {
-    if (carriedBox == null || carriedBox!.isCourierPackage || !shelf.isUnlocked) return;
-    if (carriedBox!.productType != shelf.assignedProduct) return;
-    if (shelf.currentStock >= shelf.maxCapacity || carriedBox!.currentCount <= 0) return;
+    final box = carriedBoxFor(shelf.assignedProduct);
+    if (box == null || !shelf.isUnlocked) return;
+    if (shelf.currentStock >= shelf.maxCapacity || box.currentCount <= 0) return;
 
     final int slotIdx = shelf.currentStock;
     shelf.currentStock++;
-    carriedBox!.currentCount--;
+    box.currentCount--;
     shelf.lastPlacedBounceTimer = 1.0;
 
     final Offset dest = getShelfItemSlotPos(shelf, slotIdx);
@@ -4485,9 +4614,9 @@ class SimulationEngine with ChangeNotifier {
     final def = productCatalog[shelf.assignedProduct]!;
     spawnParticle(dest.dx, dest.dy - 8, '+1 ${def.emoji}', Colors.greenAccent, size: 13);
 
-    if (carriedBox!.currentCount <= 0) {
+    if (box.currentCount <= 0) {
       spawnParticle(playerX, playerY - 28, '✅ Stacked One by One!', Colors.orangeAccent, size: 15);
-      carriedBox = null;
+      removeCarriedBox(box);
     } else if (shelf.currentStock >= shelf.maxCapacity) {
       spawnParticle(shelf.rect.center.dx, shelf.rect.top - 16, '✅ Shelf Completely Full!', Colors.greenAccent, size: 15);
     }
@@ -4533,7 +4662,7 @@ class SimulationEngine with ChangeNotifier {
     if (customer.bonusMultiplier > 1.0) {
       total = (total * customer.bonusMultiplier).roundToDouble();
     }
-    total = (total * rules.salesMul).roundToDouble();
+    total = (total * rules.salesMul * storeLevelEarningsMul).roundToDouble();
     rules.onCustomerServed();
 
     final idx = customer.checkoutIndex.clamp(0, unlockedCheckoutCount - 1);
@@ -4589,10 +4718,11 @@ class SimulationEngine with ChangeNotifier {
         playerAngle = pi / 2;
       }
 
+      final scaledPrice = (def.retailPrice * rules.salesMul * storeLevelEarningsMul).round();
       spawnParticle(
         counterRect.center.dx,
         counterRect.top - 22,
-        '🔊 BEEP! ${def.emoji} ${def.name} Scanned • \$${def.retailPrice.toStringAsFixed(0)} (${cust.packedCount}/${cust.basket.length})',
+        '🔊 BEEP! ${def.emoji} ${def.name} Scanned • \$$scaledPrice (${cust.packedCount}/${cust.basket.length})',
         const Color(0xFF4ADE80),
         size: 15,
       );

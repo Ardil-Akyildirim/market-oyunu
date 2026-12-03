@@ -613,8 +613,8 @@ class PixelPainter extends CustomPainter {
       }
     }
 
-    // Water trough in center & hay bales on top-right
-    final tx = _snap(r.center.dx - 27), ty = _snap(r.top + 125);
+    // Water trough in bottom-left & hay bales on top-right
+    final tx = _snap(r.left + 22), ty = _snap(r.bottom - 42);
     _r(c, tx, ty, -1, -1, 20, 10, Pal.outline);
     _r(c, tx, ty, 0, 0, 18, 8, const Color(0xFF546E7A));
     _r(c, tx, ty, 2, 2, 14, 4, const Color(0xFF4FC3F7));
@@ -642,8 +642,8 @@ class PixelPainter extends CustomPainter {
 
     _text(
       c,
-      '${farm.name.toUpperCase()} (Milk Bucket)  ${farm.readySpotCount}/${farm.spots.length}',
-      r.left + 150,
+      '${farm.name.toUpperCase()} Lv.${farm.farmLevel}  ${farm.readySpotCount * 4}/${farm.farmCapacity}',
+      r.center.dx + 45,
       r.top - 14,
       size: 12,
       color: const Color(0xFF9AD7FF),
@@ -689,7 +689,7 @@ class PixelPainter extends CustomPainter {
 
     // Plowed soil (or orchard green-soil for Elma Tarlası)
     _wr(c, r, isOrchard ? const Color(0xFF235D2A) : const Color(0xFF4E301B));
-    final furrowLeft = hasMill ? r.left + 120 : r.left + 20;
+    final furrowLeft = hasMill ? farm.solidBuildingRect.right + 14 : r.left + 20;
     for (double fy = r.top + 28; fy < r.bottom - 20; fy += 24) {
       _wr(
         c,
@@ -743,8 +743,8 @@ class PixelPainter extends CustomPainter {
 
     _text(
       c,
-      '${farm.name.toUpperCase()} (Hoe)  ${farm.readySpotCount}/${farm.spots.length}',
-      r.left + 145,
+      '${farm.name.toUpperCase()} Lv.${farm.farmLevel}  ${farm.readySpotCount * 4}/${farm.farmCapacity}',
+      r.center.dx + 45,
       r.top - 14,
       size: 12,
       color: const Color(0xFFFDE68A),
@@ -830,8 +830,8 @@ class PixelPainter extends CustomPainter {
 
     _text(
       c,
-      '${farm.name.toUpperCase()} (Egg Bucket)  ${farm.readySpotCount}/${farm.spots.length}',
-      r.right - 155,
+      '${farm.name.toUpperCase()} Lv.${farm.farmLevel}  ${farm.readySpotCount * 4}/${farm.farmCapacity}',
+      r.center.dx + 45,
       r.top - 14,
       size: 12,
       color: const Color(0xFFFFE082),
@@ -1029,9 +1029,13 @@ class PixelPainter extends CustomPainter {
         _r(c, wx, wy, 1, 3, 3, 2, const Color(0xFFD9A441));
         break;
       case SimProductType.egg:
-        _r(c, wx, wy, 0, 3, 5, 2, const Color(0xFF8A6A3C));
-        _r(c, wx, wy, 0, 1, 2, 3, const Color(0xFFF1E3C2));
-        _r(c, wx, wy, 3, 1, 2, 3, const Color(0xFFF1E3C2));
+        // Single ovoid egg with highlight and bottom-right shading
+        _r(c, wx, wy, 2, 0, 1, 1, const Color(0xFFF1E3C2));
+        _r(c, wx, wy, 1, 1, 3, 4, const Color(0xFFF1E3C2));
+        _r(c, wx, wy, 0, 2, 5, 2, const Color(0xFFF1E3C2));
+        _r(c, wx, wy, 4, 2, 1, 2, const Color(0xFFD4BFA0));
+        _r(c, wx, wy, 1, 4, 3, 1, const Color(0xFFD4BFA0));
+        _r(c, wx, wy, 1, 2, 1, 1, const Color(0xFFFFFDF5));
         break;
       case SimProductType.tomato:
         _r(c, wx, wy, 0, 1, 5, 4, const Color(0xFFD33A2C));
@@ -1157,7 +1161,7 @@ class PixelPainter extends CustomPainter {
     }
 
     // Gold trim accent on max-level expanded shelves
-    if (s.shelfLevel >= 4) {
+    if (s.shelfLevel >= StoreShelf.maxShelfLevel) {
       _r(c, x, y, 1, 0, gw - 2, 1, const Color(0xFFFBBF24));
     }
 
@@ -1563,9 +1567,20 @@ class PixelPainter extends CustomPainter {
         _text(c, engine.playerTool!.name, px, py - 92, size: 11, color: const Color(0xFFFDE68A), plate: true);
       }
     }
-    if (engine.carriedBox != null) {
-      final b = engine.carriedBox!;
-      _drawCarriedLoad(c, px, py, b);
+    if (engine.carriedBoxes.isNotEmpty) {
+      final boxes = engine.carriedBoxes;
+      if (boxes.length == 1) {
+        _drawCarriedLoad(c, px, py, boxes.first);
+      } else {
+        const double spacing = 36.0;
+        final double startX = px - ((boxes.length - 1) * spacing) / 2;
+        for (int i = 0; i < boxes.length; i++) {
+          final b = boxes[i];
+          final ix = startX + i * spacing;
+          _drawCarriedLoad(c, ix, py, b, showLabel: false);
+          _text(c, '${b.currentCount}', ix, py - 94, size: 11, color: const Color(0xFF7CFC9A), plate: true);
+        }
+      }
     }
     _drawStick(c, px, py);
   }
@@ -2162,8 +2177,20 @@ class PixelPainter extends CustomPainter {
     if (w.equippedTool != null) {
       _drawHeldTool(c, w.x, w.y, 2, w.equippedTool!, w.actionAnimTimer, w.actionAnimTimer > 0);
     }
-    if (w.carriedBox != null) {
-      _drawCarriedLoad(c, w.x, w.y, w.carriedBox!, showLabel: false);
+    if (w.carriedBoxes.isNotEmpty) {
+      final boxes = w.carriedBoxes;
+      if (boxes.length == 1) {
+        _drawCarriedLoad(c, w.x, w.y, boxes.first, showLabel: false);
+      } else {
+        const double spacing = 36.0;
+        final double startX = w.x - ((boxes.length - 1) * spacing) / 2;
+        for (int i = 0; i < boxes.length; i++) {
+          final b = boxes[i];
+          final ix = startX + i * spacing;
+          _drawCarriedLoad(c, ix, w.y, b, showLabel: false);
+          _text(c, '${b.currentCount}', ix, w.y - 94, size: 11, color: const Color(0xFF7CFC9A), plate: true);
+        }
+      }
     }
   }
 

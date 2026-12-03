@@ -268,7 +268,7 @@ class GameRules {
 
   void applyShelfCaps() {
     for (final s in e.shelves) {
-      s.maxCapacity = s.baseCapacityForLevel + 4 * lvl('shelves');
+      s.maxCapacity = min(16, s.baseCapacityForLevel + 4 * lvl('shelves'));
     }
   }
 
@@ -721,17 +721,23 @@ class GameRules {
     return n;
   }
 
-  /// The player takes a load (one box worth) from the crate.
+  /// The player takes a load from the crate (supports up to 3 product types).
   bool takeFromCrate(SimProductType t) {
-    if (e.carriedBox != null) {
-      e.spawnParticle(e.playerX, e.playerY - 40, 'Your hands are full!', Colors.orangeAccent, size: 14);
+    if (!e.canCarryMoreOf(t)) {
+      e.spawnParticle(e.playerX, e.playerY - 40, 'Carry slots full (max 3 types)!', Colors.orangeAccent, size: 14);
       e.playSfx('error');
       return false;
     }
-    final def = productCatalog[t]!;
-    final n = crateTake(t, def.boxSize);
+    final cap = e.playerCarryCapPerType;
+    final existing = e.carriedBoxFor(t);
+    final need = existing != null ? (existing.maxCount - existing.currentCount) : cap;
+    final n = crateTake(t, need);
     if (n <= 0) return false;
-    e.carriedBox = CarriedBox(productType: t, currentCount: n, maxCount: def.boxSize);
+    if (existing == null) {
+      e.carriedBoxes.add(CarriedBox(productType: t, currentCount: n, maxCount: cap));
+    } else {
+      existing.currentCount += n;
+    }
     e.playSfx('pickup');
     return true;
   }
