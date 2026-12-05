@@ -31,7 +31,7 @@ class SimulationEngine with ChangeNotifier {
   int restockerLevel = 1;
 
   /// Taşıyıcının her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8.
-  int get restockerCapPerType => 4 + 2 * rules.lvl('stockbag'); // 4, then 6 / 8 with the end-game satchel upgrades
+  int get restockerCapPerType => 4; // fixed: one item type, 4 items
   bool get canUpgradeRestocker => false; // stocker upgrades were removed
   double get nextRestockerUpgradeCost {
     switch (restockerLevel) {
@@ -254,7 +254,8 @@ class SimulationEngine with ChangeNotifier {
   SimProductType? currentScanningProduct;
 
   // 👷 3D Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali - Seviye 3'te açılır)
-  final RestockerWorker restocker = RestockerWorker();
+  RestockerWorker restocker = RestockerWorker();
+  RestockerWorker restocker2 = RestockerWorker(x: 1240); // second stocker (end-game upgrade)
 
   // Raflar
   List<StoreShelf> shelves = [];
@@ -726,6 +727,9 @@ class SimulationEngine with ChangeNotifier {
     if (shelfGuardRect.contains(Offset(restocker.x, restocker.y))) {
       restocker.y = shelf.rect.bottom + 26;
     }
+    if (shelfGuardRect.contains(Offset(restocker2.x, restocker2.y))) {
+      restocker2.y = shelf.rect.bottom + 26;
+    }
     for (final c in customers) {
       if (shelfGuardRect.contains(Offset(c.x, c.y))) {
         c.y = shelf.rect.bottom + 28;
@@ -939,6 +943,21 @@ class SimulationEngine with ChangeNotifier {
   }
   double _closingTimer = 0.0;
   bool restockerAtHome = false;
+  bool restocker2AtHome = false;
+  int _stockerIdx = 0; // which stocker the shared logic is running for (0 = right side, 1 = left side)
+  final List<String?> _stockerClaim = [null, null]; // the delivery box each stocker is heading to
+  int crateDialogIndex = 0;
+  bool get restocker2Working => restockerWorking && rules.lvl('stocker2') > 0;
+
+  void _swapRestockers() {
+    final w = restocker;
+    restocker = restocker2;
+    restocker2 = w;
+    final h = restockerAtHome;
+    restockerAtHome = restocker2AtHome;
+    restocker2AtHome = h;
+    _stockerIdx = 1 - _stockerIdx;
+  }
   bool get staffOnDuty => !isNight;
 
   /// 0.0 = full daylight, 1.0 = deep night (used by the painter overlay & HUD).
@@ -1056,6 +1075,10 @@ class SimulationEngine with ChangeNotifier {
     if (cashierCount > 0 && !staffOnLeave.contains('cashier')) {
       lastWageLines.add('Cashiers x$cashierCount: \$${(cashierCount * wageCashier).toStringAsFixed(0)}');
       lastWageTotal += cashierCount * wageCashier;
+    }
+    if (hasRestocker && restocker2Working) {
+      lastWageLines.add('Stocker #2: \$${wageRestocker.toStringAsFixed(0)}');
+      lastWageTotal += wageRestocker;
     }
     if (hasRestocker && restockerWorking) {
       lastWageLines.add('Stocker: \$${wageRestocker.toStringAsFixed(0)}');
@@ -1709,17 +1732,11 @@ class SimulationEngine with ChangeNotifier {
     _updateCourier(dt);
     _updateCourierPacking(dt);
     if (hasRestocker && restockerWorking) {
-      if (isNight) {
-        _restockerGoHome(dt);
-      } else {
-        if (restockerAtHome) {
-          restockerAtHome = false;
-          restocker.x = worldWidth / 2;
-          restocker.y = 70;
-          restocker.clearCarried();
-          restocker.equippedTool = null;
-        }
-        _updateRestocker(dt);
+      _restockerFrame(dt);
+      if (restocker2Working) {
+        _swapRestockers(); // run the very same logic for the second stocker
+        _restockerFrame(dt);
+        _swapRestockers();
       }
     }
     if (isStoreOpen && !isNight) {
@@ -2906,7 +2923,23 @@ class SimulationEngine with ChangeNotifier {
     if (restocker.y <= 40) restockerAtHome = true;
   }
 
+  void _restockerFrame(double dt) {
+    if (isNight) {
+      _restockerGoHome(dt);
+    } else {
+      if (restockerAtHome) {
+        restockerAtHome = false;
+        restocker.x = worldWidth / 2;
+        restocker.y = 70;
+        restocker.clearCarried();
+        restocker.equippedTool = null;
+      }
+      _updateRestocker(dt);
+    }
+  }
+
   void _updateRestocker(double dt) {
+    _stockerClaim[_stockerIdx] = null;
     const double workerSpeed = 165.0;
     final doorCenter = worldWidth / 2;
     final int capPerType = restockerCapPerType;
@@ -2927,12 +2960,13 @@ class SimulationEngine with ChangeNotifier {
         // 1) Yerdeki teslimat kolisi
         DeliveryBox? matchingBox;
         for (final b in deliveryBoxes) {
-          if (b.productType == wantedProd && b.currentCount > 0) {
+          if (b.productType == wantedProd && b.currentCount > 0 && _stockerClaim[1 - _stockerIdx] != b.id) {
             matchingBox = b;
             break;
           }
         }
         if (matchingBox != null) {
+          _stockerClaim[_stockerIdx] = matchingBox.id;
           restocker.equippedTool = null;
           _moveWorkerTowards(matchingBox.x, matchingBox.y, workerSpeed, dt);
           restocker.statusText = '📦 Getting ${def.emoji} (one at a time)';
@@ -2950,13 +2984,14 @@ class SimulationEngine with ChangeNotifier {
         }
 
         // 2) Arka kapıdaki çiftlik kasası
-        if (rules.crateCount(wantedProd) > 0) {
+        final int crateIdx = rules.crateIdxFor(_stockerIdx, wantedProd);
+        if (crateIdx >= 0) {
           restocker.equippedTool = null;
-          final cp = rules.crateSpot;
+          final cp = rules.crateSpotAt(crateIdx);
           _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
           restocker.statusText = '📦 Getting ${def.emoji} from Crate (one at a time)';
           if ((restocker.x - cp.dx).abs() < 36 && (restocker.y - (cp.dy + 24)).abs() < 36) {
-            final n = rules.crateTake(wantedProd, capPerType);
+            final n = rules.crateTakeAt(crateIdx, wantedProd, capPerType);
             if (n > 0) {
               restocker.carriedBoxes.add(
                 CarriedBox(productType: wantedProd, currentCount: n, maxCount: capPerType),
@@ -3093,7 +3128,7 @@ class SimulationEngine with ChangeNotifier {
         return;
       }
     }
-    _moveWorkerTowards(1160, 620, workerSpeed * 0.6, dt);
+    _moveWorkerTowards(_stockerIdx == 0 ? 1160 : 840, 620, workerSpeed * 0.6, dt); // each stocker waits on its own side
     restocker.statusText = needyShelves.isEmpty ? '👍 All Shelves Are Full' : '⏳ Waiting for a Delivery';
   }
 
@@ -4247,14 +4282,18 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
 
-    if (rules.crateVisible && (playerPos - rules.crateSpot).distance < 80) {
-      activeInteractionText = rules.crateTotal > 0
-          ? '📦 Farm Crate (${rules.crateTotal} items) [E / Click]'
-          : '📦 Farm Crate (empty: the Farmer fills it)';
-      activeInteractionAction = () {
-        shouldOpenCrateDialog = true;
-      };
-      return;
+    for (int ci = 0; ci < 2; ci++) {
+      if (rules.crateVisibleAt(ci) && (playerPos - rules.crateSpotAt(ci)).distance < 80) {
+        final total = rules.crateTotalAt(ci);
+        activeInteractionText = total > 0
+            ? '📦 Farm Crate (${ci == 0 ? 'right' : 'left'}, $total items) [E / Click]'
+            : '📦 Farm Crate (empty: the Farmer fills it)';
+        activeInteractionAction = () {
+          crateDialogIndex = ci;
+          shouldOpenCrateDialog = true;
+        };
+        return;
+      }
     }
 
     if ((playerPos - computerDesk.center).distance < 110) {
@@ -4568,11 +4607,16 @@ class SimulationEngine with ChangeNotifier {
 
       final bool playerCloselyInspecting = shelf.rect.inflate(34).contains(playerPos);
 
-      final bool workerNearThis = hasRestocker &&
-          restockerWorking &&
-          shelf.rect.inflate(42).contains(workerPos) &&
-          restocker.carriedBox != null &&
-          restocker.carriedBox!.productType == shelf.assignedProduct;
+      final bool workerNearThis = (hasRestocker &&
+              restockerWorking &&
+              shelf.rect.inflate(42).contains(workerPos) &&
+              restocker.carriedBox != null &&
+              restocker.carriedBox!.productType == shelf.assignedProduct) ||
+          (hasRestocker &&
+              restocker2Working &&
+              shelf.rect.inflate(42).contains(Offset(restocker2.x, restocker2.y)) &&
+              restocker2.carriedBox != null &&
+              restocker2.carriedBox!.productType == shelf.assignedProduct);
 
       bool customerGrabbingFromThis = false;
       for (final c in customers) {

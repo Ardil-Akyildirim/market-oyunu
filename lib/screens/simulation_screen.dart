@@ -675,7 +675,8 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       builder: (ctx) => StatefulBuilder(
         builder: (context, setLocal) {
           final r = _engine.rules;
-          final items = r.crate.entries.where((e) => e.value > 0).toList();
+          final crateIdx = _engine.crateDialogIndex;
+          final items = r.crateMap(crateIdx).entries.where((e) => e.value > 0).toList();
           return PixelDialog(
             backgroundColor: const Color(0xFF2A221C),
             title: const Text('Farm Crate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
@@ -700,7 +701,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         FilledButton(
                           onPressed: () {
-                            if (r.takeFromCrate(en.key)) {
+                            if (r.takeFromCrate(en.key, crateIdx)) {
                               Navigator.of(ctx).pop();
                             } else {
                               setLocal(() {});

@@ -131,7 +131,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
             '• One cashier per register. The Stocker moves boxes onto shelves, one kind of item per trip (4 items).\n'
             '• The Farmer visits every farm in turn, harvests one kind per trip (4 items) and fills the crate at the back door; you and the stocker empty it.\n'
             '• The Night Guard fights thieves. A Courier Rider delivers orders.\n'
-            '• End-game upgrades: Stocker Satchel and Farmer Wheelbarrow (carry 6, then 8) and a Second Night Guard.\n'
+            '• End-game upgrades let you hire a Second Stocker, a Second Farmer and a Second Night Guard.\n'
             '• After day 10 staff may randomly take a day off (at most 2 at once, often nobody). They are not paid that day.\n\n'
             'GOAL\n'
             '• The Mega Mart will demolish your store after day 20. Open Manager > Mega Mart and pay for the Land Deed (installments are fine) to win.\n'

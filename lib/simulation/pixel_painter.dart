@@ -366,6 +366,9 @@ class PixelPainter extends CustomPainter {
     if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
       checkActor(engine.restocker.x, engine.restocker.y);
     }
+    if (engine.hasRestocker && engine.restocker2Working && !engine.restocker2AtHome) {
+      checkActor(engine.restocker2.x, engine.restocker2.y);
+    }
     for (final t in engine.thieves) {
       checkActor(t.x, t.y);
     }
@@ -914,7 +917,10 @@ class PixelPainter extends CustomPainter {
       }
     }
     if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
-      add(engine.restocker.y, () => _drawRestocker(c));
+      add(engine.restocker.y, () => _drawRestocker(c, engine.restocker));
+    }
+    if (engine.hasRestocker && engine.restocker2Working && !engine.restocker2AtHome) {
+      add(engine.restocker2.y, () => _drawRestocker(c, engine.restocker2));
     }
     for (final cu in engine.customers) {
       add(cu.y, () => _drawCustomer(c, cu));
@@ -922,15 +928,21 @@ class PixelPainter extends CustomPainter {
     for (final t in engine.thieves) {
       add(t.y, () => _drawThief(c, t));
     }
-    if (engine.rules.crateVisible) {
-      final cp = engine.rules.crateSpot;
-      add(cp.dy, () => _drawCrate(c, cp));
+    for (int ci = 0; ci < 2; ci++) {
+      if (engine.rules.crateVisibleAt(ci)) {
+        final cp = engine.rules.crateSpotAt(ci);
+        final idx = ci;
+        add(cp.dy, () => _drawCrate(c, cp, idx));
+      }
     }
     for (final f in kFurniture) {
       if (engine.rules.furniture.contains(f.id)) add(_furnitureY(f) - 2, () => _drawFurniture(c, f));
     }
-    if (engine.rules.farmerVisible) {
-      final h = engine.rules.farmer;
+    for (final fv in [
+      if (engine.rules.farmerVisible) engine.rules.farmer,
+      if (engine.rules.farmer2Visible) engine.rules.farmer2,
+    ]) {
+      final h = fv;
       add(h.y, () {
         _drawPerson(c, h.x, h.y,
             facing: h.facing,
@@ -1904,7 +1916,7 @@ class PixelPainter extends CustomPainter {
 
   double _furnitureY(FurnitureDef f) => _slots[f.slot % _slots.length].dy;
 
-  void _drawCrate(Canvas c, Offset p) {
+  void _drawCrate(Canvas c, Offset p, int idx) {
     final x = _snap(p.dx - 24), y = _snap(p.dy);
     _r(c, x, y, 0, 1, 18, 3, Pal.shadow);
     _r(c, x, y, 0, -10, 16, 11, Pal.outline);
@@ -1913,7 +1925,7 @@ class PixelPainter extends CustomPainter {
     _r(c, x, y, 1, -5, 14, 1, Pal.woodDark);
     _r(c, x, y, 3, -9, 1, 9, Pal.woodDark);
     _r(c, x, y, 12, -9, 1, 9, Pal.woodDark);
-    final n = engine.rules.crateTotal;
+    final n = engine.rules.crateTotalAt(idx);
     _text(c, n > 0 ? 'CRATE x$n' : 'CRATE', p.dx, p.dy - 15 * kPx, size: 12,
         color: n > 0 ? const Color(0xFFFFE08A) : const Color(0xFFB0A890), plate: true);
   }
@@ -2109,8 +2121,7 @@ class PixelPainter extends CustomPainter {
     }
   }
 
-  void _drawRestocker(Canvas c) {
-    final w = engine.restocker;
+  void _drawRestocker(Canvas c, RestockerWorker w) {
     final phase = sin(w.walkTimer);
     _drawPerson(c, w.x, w.y,
         facing: 0,

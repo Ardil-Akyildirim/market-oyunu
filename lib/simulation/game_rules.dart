@@ -114,10 +114,10 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('tea', 'Herbal Tea Kettle', ['Slowly heal while you are hurt.', 'Heal twice as fast.'], [400, 900], minDay: 3),
   UpgradeDef('shield', 'Riot Shield', ['25% chance to block a creature hit.', '45% chance to block a creature hit.'], [700, 1500],
       minDay: 6),
-  UpgradeDef('stockbag', 'Stocker Satchel', ['Stocker carries 6 items per trip.', 'Stocker carries 8 items per trip.'],
-      [2200, 3800], minStoreLevel: 3, minDay: 10),
-  UpgradeDef('farmbag', 'Farmer Wheelbarrow', ['Farmer carries 6 items per trip.', 'Farmer carries 8 items per trip.'],
-      [2200, 3800], minStoreLevel: 3, minDay: 10),
+  UpgradeDef('stocker2', 'Second Stocker', ['A second stocker joins the first (extra daily wage).'], [4200],
+      minStoreLevel: 3, minDay: 10),
+  UpgradeDef('farmer2', 'Second Farmer', ['A second farmer joins the first (extra daily wage).'], [4200],
+      minStoreLevel: 3, minDay: 10),
   UpgradeDef('guard2', 'Second Night Guard', ['A second night guard joins the first (wage \$65/day).'], [4500],
       minStoreLevel: 3, minDay: 12),
   UpgradeDef('training', 'Cashier Training', ['Cashier rings up faster.', 'Cashier is lightning fast.'], [500, 1000],
@@ -299,9 +299,9 @@ class GameRules {
     switch (u.id) {
       case 'training':
         return e.hasAutoCashier ? null : 'Hire the cashier first';
-      case 'stockbag':
+      case 'stocker2':
         return e.isRestockerHired ? null : 'Hire the stocker first';
-      case 'farmbag':
+      case 'farmer2':
         return farmerHired ? null : 'Hire the farmer first';
       case 'guard2':
         return guardHired ? null : 'Hire the night guard first';
@@ -309,7 +309,7 @@ class GameRules {
     return null;
   }
 
-  int get farmerCap => 4 + 2 * lvl('farmbag');
+  static const int farmerCap = 4;
   bool get guard2Hired => guardHired && lvl('guard2') > 0;
 
   void buyUpgrade(UpgradeDef u) {
@@ -362,6 +362,7 @@ class GameRules {
     upgrades.clear();
     furniture.clear();
     crate.clear();
+    crate2.clear();
     _bossType = -1;
     _bossBag.clear();
     _lastDay = '';
@@ -749,6 +750,7 @@ class GameRules {
     if (farmerHired && !e.staffOnLeave.contains('farmer')) l.add(const MapEntry('Farmer', farmerWage));
     if (guardHired && !e.staffOnLeave.contains('guard')) l.add(const MapEntry('Night guard', guardWage));
     if (guard2On) l.add(const MapEntry('Night guard #2', guardWage));
+    if (farmer2On) l.add(const MapEntry('Farmer #2', farmerWage));
     if (riderHired && !e.staffOnLeave.contains('rider')) l.add(const MapEntry('Courier rider', riderWage));
     l.add(MapEntry('Rent', rent));
     return l;
@@ -756,23 +758,38 @@ class GameRules {
 
   // The farm crate next to the back door: the farmer fills it, you and the stocker empty it.
   static const int crateCap = 40;
+  // Two crates: the first farmer fills the one right of the door, the second farmer the one on the left.
   final Map<SimProductType, int> crate = {};
-  Offset get crateSpot => Offset(e.worldWidth / 2 + 215, 955);
-  int get crateTotal => crate.values.fold(0, (a, b) => a + b);
-  bool get crateVisible => farmerHired || crateTotal > 0;
-  int crateCount(SimProductType t) => crate[t] ?? 0;
+  final Map<SimProductType, int> crate2 = {};
+  Map<SimProductType, int> crateMap(int i) => i == 0 ? crate : crate2;
+  Offset crateSpotAt(int i) => Offset(e.worldWidth / 2 + (i == 0 ? 215 : -215), 955);
+  Offset get crateSpot => crateSpotAt(0);
+  int crateTotalAt(int i) => crateMap(i).values.fold(0, (a, b) => a + b);
+  int get crateTotal => crateTotalAt(0) + crateTotalAt(1);
+  bool crateVisibleAt(int i) => i == 0 ? (farmerHired || crateTotalAt(0) > 0) : (lvl('farmer2') > 0 || crateTotalAt(1) > 0);
+  bool get crateVisible => crateVisibleAt(0);
+  int crateCountAt(int i, SimProductType t) => crateMap(i)[t] ?? 0;
+  int crateCount(SimProductType t) => crateCountAt(0, t) + crateCountAt(1, t);
 
-  /// Removes up to [want] items of [t] from the crate and returns how many were taken.
-  int crateTake(SimProductType t, int want) {
-    final n = min(want, crateCount(t));
+  /// Which crate to use for [t]: the preferred one if it has some, otherwise the other one (-1 = none).
+  int crateIdxFor(int pref, SimProductType t) {
+    if (crateCountAt(pref, t) > 0) return pref;
+    if (crateCountAt(1 - pref, t) > 0) return 1 - pref;
+    return -1;
+  }
+
+  /// Removes up to [want] items of [t] from crate [i] and returns how many were taken.
+  int crateTakeAt(int i, SimProductType t, int want) {
+    final m = crateMap(i);
+    final n = min(want, crateCountAt(i, t));
     if (n <= 0) return 0;
-    crate[t] = crateCount(t) - n;
-    if (crate[t] == 0) crate.remove(t);
+    m[t] = crateCountAt(i, t) - n;
+    if (m[t] == 0) m.remove(t);
     return n;
   }
 
   /// The player takes a load from the crate (supports up to 3 product types).
-  bool takeFromCrate(SimProductType t) {
+  bool takeFromCrate(SimProductType t, [int idx = 0]) {
     if (!e.canCarryMoreOf(t)) {
       e.spawnParticle(e.playerX, e.playerY - 40, 'Your hands are full (one item type at a time)!', Colors.orangeAccent, size: 14);
       e.playSfx('error');
@@ -781,7 +798,7 @@ class GameRules {
     final cap = e.playerCarryCapPerType;
     final existing = e.carriedBoxFor(t);
     final need = existing != null ? (existing.maxCount - existing.currentCount) : cap;
-    final n = crateTake(t, need);
+    final n = crateTakeAt(idx, t, need);
     if (n <= 0) return false;
     if (existing == null) {
       e.carriedBoxes.add(CarriedBox(productType: t, currentCount: n, maxCount: cap));
@@ -793,15 +810,17 @@ class GameRules {
   }
 
   final StaffHelper farmer = StaffHelper();
+  final StaffHelper farmer2 = StaffHelper();
   final StaffHelper guard = StaffHelper();
   final StaffHelper guard2 = StaffHelper();
-  int _farmerNext = 0; // round-robin pointer so the farmer visits every farm in turn
   double _riderTimer = 0.0;
 
   bool get farmerOn => farmerHired && !e.staffOnLeave.contains('farmer');
   bool get guardOn => guardHired && !e.staffOnLeave.contains('guard');
   bool get riderOn => riderHired && !e.staffOnLeave.contains('rider');
+  bool get farmer2On => farmerOn && lvl('farmer2') > 0;
   bool get farmerVisible => farmerOn && !e.isNight;
+  bool get farmer2Visible => farmer2On && !e.isNight;
   bool get guard2On => guardOn && lvl('guard2') > 0;
   bool get guardVisible => guardOn && e.isNight;
   bool get guard2Visible => guard2On && e.isNight;
@@ -819,10 +838,23 @@ class GameRules {
   }
 
   void _updateFarmer(double dt) {
-    final h = farmer;
-    if (!farmerOn || e.isNight) {
+    _updateFarmerOne(farmer, farmer2, farmerOn, 0, dt);
+    _updateFarmerOne(farmer2, farmer, farmer2On, 1, dt);
+  }
+
+  /// How well stocked a farm's product is (shelf + crates, relative to the shelf size): lower = needed more.
+  double _farmStock(FarmProducer f) {
+    final sh = e.shelfForProduct(f.primaryProduct);
+    if (sh == null) return 1e9;
+    return (sh.currentStock + crateCount(f.primaryProduct)) / max(1, sh.maxCapacity);
+  }
+
+  /// [idx] 0 = first farmer (crate right of the door), 1 = second farmer (crate on the left).
+  void _updateFarmerOne(StaffHelper h, StaffHelper other, bool on, int idx, double dt) {
+    final double side = idx == 0 ? 1.0 : -1.0;
+    if (!on || e.isNight) {
       h.state = 0;
-      h.x = e.worldWidth / 2 + 130;
+      h.x = e.worldWidth / 2 + 130 * side;
       h.y = 1015;
       return;
     }
@@ -834,22 +866,26 @@ class GameRules {
         h.timer -= dt;
         if (h.timer > 0) break;
         h.timer = 1.0;
-        FarmProducer? best;
-        final farms = e.farmProducers;
-        for (int k = 0; k < farms.length; k++) {
-          final f = farms[(_farmerNext + k) % farms.length];
+        // Go for the product that is lowest in stock; the second farmer takes the 2nd lowest
+        // so that the two never walk to the same farm.
+        final cands = <FarmProducer>[];
+        for (final f in e.farmProducers) {
           if (!f.isUnlocked || !farmShelfOpen(f)) continue;
-          if (crateCount(f.primaryProduct) >= crateCap) continue;
+          if (crateCountAt(idx, f.primaryProduct) >= crateCap) continue;
           if (f.readySpotCount <= 0) continue;
-          best = f;
-          _farmerNext = (farms.indexOf(f) + 1) % farms.length;
-          break;
+          if (other.state >= 1 && other.state <= 2 && identical(other.farm, f)) continue; // the other farmer is on it
+          cands.add(f);
+        }
+        cands.sort((a, b) => _farmStock(a).compareTo(_farmStock(b)));
+        FarmProducer? best;
+        if (cands.isNotEmpty) {
+          best = (idx == 1 && other.state == 0 && cands.length > 1) ? cands[1] : cands.first;
         }
         if (best != null) {
           h.farm = best;
           h.state = 1;
         } else {
-          _walk(h, doorX + 130, 1015, speed, dt);
+          _walk(h, doorX + 130 * side, 1015, speed, dt);
         }
         break;
       case 1:
@@ -881,7 +917,7 @@ class GameRules {
         break;
       case 3:
         final f = h.farm!;
-        final cs = crateSpot;
+        final cs = crateSpotAt(idx);
         // walk out of the farm to the back door first, then to the crate
         if (h.y > 1040 && (h.x - doorX).abs() > 60) {
           _walk(h, doorX, 1030, speed, dt);
@@ -891,7 +927,7 @@ class GameRules {
         if ((h.x - cs.dx).abs() < 25 && (h.y - (cs.dy + 20)).abs() < 25) {
           if (h.carryCount > 0) {
             final def = productCatalog[f.primaryProduct]!;
-            crate[f.primaryProduct] = min(crateCap, crateCount(f.primaryProduct) + h.carryCount);
+            crateMap(idx)[f.primaryProduct] = min(crateCap, crateCountAt(idx, f.primaryProduct) + h.carryCount);
             e.spawnParticle(cs.dx, cs.dy - 40, 'Farmer: +${h.carryCount} ${def.emoji} in the crate', Colors.lightGreenAccent, size: 13);
             e.playSfx('pickup');
           }
@@ -992,6 +1028,7 @@ class GameRules {
         'stolenDay': stolenFarmDay,
         'intro': introShown,
         'crate': {for (final en in crate.entries) en.key.name: en.value},
+        'crate2': {for (final en in crate2.entries) en.key.name: en.value},
         'bossType': _bossType,
         'bossBag': _bossBag,
         'dayEvent': dayEvent?.id,
@@ -1032,6 +1069,14 @@ class GameRules {
       for (final t in SimProductType.values) {
         final v = cr[t.name];
         if (v is num && v > 0) crate[t] = v.toInt();
+      }
+    }
+    crate2.clear();
+    final cr2 = m['crate2'];
+    if (cr2 is Map) {
+      for (final t in SimProductType.values) {
+        final v = cr2[t.name];
+        if (v is num && v > 0) crate2[t] = v.toInt();
       }
     }
     _bossType = (m['bossType'] as num?)?.toInt() ?? -1;
