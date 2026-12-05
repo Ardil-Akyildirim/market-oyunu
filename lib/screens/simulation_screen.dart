@@ -352,15 +352,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     // The in-game tutorial was removed (see How to Play in the main menu).
   }
 
-  void _startTutorial(List<TutorialStep> steps, String prefKey) {
-    setState(() {
-      _tutorialSteps = steps;
-      _tutorialIndex = 0;
-      _tutorialPrefKey = prefKey;
-    });
-    _engine.tutorialFreeze = !steps.first.isTask;
-  }
-
   void _finishTutorial() {
     final key = _tutorialPrefKey;
     if (key != null) {
@@ -629,16 +620,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
           TextButton(
             onPressed: () => showDialog(context: ctx, builder: (_) => const SettingsDialog()),
             child: const Text('Settings'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _startTutorial(
-                buildDayTutorial(_engine.playerX, _engine.playerY),
-                TutorialPrefs.dayKey,
-              );
-            },
-            child: const Text('Replay tutorial'),
           ),
           TextButton(
             onPressed: () {
