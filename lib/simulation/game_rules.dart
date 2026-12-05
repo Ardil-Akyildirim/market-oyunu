@@ -118,7 +118,7 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('farmer2', 'Second Farmer', ['A second farmer joins the first (extra daily wage).'], [4200],
       minStoreLevel: 3, minDay: 10),
   UpgradeDef('guard2', 'Second Night Guard', ['A second night guard joins the first (wage \$65/day).'], [4500],
-      minStoreLevel: 3, minDay: 12),
+      minStoreLevel: 3, minDay: 10),
   UpgradeDef('training', 'Cashier Training', ['Cashier rings up faster.', 'Cashier is lightning fast.'], [500, 1000],
       minStoreLevel: 3),
 ];

@@ -23,7 +23,8 @@ import '../audio/audio_service.dart';
 class SimulationScreen extends StatefulWidget {
   final bool forceTutorial;
   final Map<String, dynamic>? saveData;
-  const SimulationScreen({super.key, this.forceTutorial = false, this.saveData});
+  final bool debug;
+  const SimulationScreen({super.key, this.forceTutorial = false, this.saveData, this.debug = false});
 
   @override
   State<SimulationScreen> createState() => _SimulationScreenState();
@@ -66,7 +67,11 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     super.initState();
     _engine = SimulationEngine();
     if (widget.saveData != null) _engine.loadSave(widget.saveData!);
-    _engine.onAutosave = () => SaveService.save(_engine.toSave());
+    if (widget.debug) {
+      _engine.startDebugMode(); // never touches the real save
+    } else {
+      _engine.onAutosave = () => SaveService.save(_engine.toSave());
+    }
     SettingsService.instance.load();
     SettingsService.instance.addListener(_onSettingsChanged);
 
@@ -205,8 +210,12 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.rules.applyFarmOwnership();
       _engine.rules.applyShelfCaps();
     });
+    if (widget.debug) {
+      _engine.startDebugMode();
+    } else {
+      SaveService.clear();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
-    SaveService.clear();
     _hudRevision.value++;
     showTopToast(context, '{star} Latest version loaded & fresh game started!');
   }
@@ -515,12 +524,14 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     final won = r.outcome == GameOutcome.won;
     _isEndDialogOpen = true;
     _engine.tutorialFreeze = true;
-    SaveService.clear();
+    if (!widget.debug) SaveService.clear();
     final onlineScore = OnlineService.computeScore(
         won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue, knockouts: _engine.knockouts);
     final online = OnlineService.instance;
-    online.pending = (score: onlineScore, day: _engine.day, won: won);
-    if (online.signedIn) online.flushPending();
+    if (!widget.debug) {
+      online.pending = (score: onlineScore, day: _engine.day, won: won);
+      if (online.signedIn) online.flushPending();
+    }
     showDialog(
       context: context,
       barrierDismissible: false,
