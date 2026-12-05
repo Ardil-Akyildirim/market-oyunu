@@ -295,6 +295,15 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
     );
   }
 
+  Widget _dutyToggle(bool value, void Function(bool) set) => SizedBox(
+        width: 130,
+        child: PixelToggle(
+          label: 'On duty',
+          value: value,
+          onChanged: (v) => setState(() => set(v)),
+        ),
+      );
+
   List<Widget> _staffTab() {
     final stockerOk = engine.storeLevel >= GameRules.stockerMinLevel;
     final n = engine.cashierCount;
@@ -311,7 +320,6 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       _card(
         icon: '{face}',
         title: 'Cashiers ($n/3)',
-        badge: 'Level ${GameRules.cashierMinLevel}',
         desc: engine.storeLevel < GameRules.cashierMinLevel
             ? '{lock} Reach store level ${GameRules.cashierMinLevel}. One cashier per register, ${_m(SimulationEngine.wageCashier)}/day each.'
             : 'One cashier per register: each rings up the first customer in their own queue. ${_m(SimulationEngine.wageCashier)}/day each.',
@@ -332,7 +340,6 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       _card(
         icon: '{hardhat}',
         title: 'Stocker',
-        badge: 'Level ${GameRules.stockerMinLevel}',
         desc: !stockerOk
             ? '{lock} Reach store level ${GameRules.stockerMinLevel} to hire.'
             : (engine.isRestockerHired
@@ -366,7 +373,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                     : null, color: Colors.cyan.shade700)),
       ),
       _hireCard(
-        icon: '{hardhat}',
+        icon: '{hoe}',
         title: 'Farmer',
         desc: 'Harvests your farms and leaves the boxes at the back door; the stocker stacks them.',
         unlocked: engine.farmProducers.any((f) => f.isUnlocked) && engine.storeLevel >= 2,
@@ -375,6 +382,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         cost: GameRules.farmerCost,
         wageText: 'Wage ${_m(GameRules.farmerWage)}/day.',
         onHire: () => rules.farmerHired = true,
+        hiredExtra: _dutyToggle(rules.farmerEnabled, (v) => rules.farmerEnabled = v),
         tint: Colors.lightGreen.shade50,
       ),
       _hireCard(
@@ -387,6 +395,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         cost: GameRules.guardCost,
         wageText: 'Wage ${_m(GameRules.guardWage)}/day.',
         onHire: () => rules.guardHired = true,
+        hiredExtra: _dutyToggle(rules.guardEnabled, (v) => rules.guardEnabled = v),
         tint: Colors.indigo.shade50,
       ),
       _hireCard(

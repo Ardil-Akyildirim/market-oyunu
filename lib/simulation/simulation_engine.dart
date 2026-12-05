@@ -1073,8 +1073,8 @@ class SimulationEngine with ChangeNotifier {
     final c = <String>[
       if (cashierCount > 0) 'cashier',
       if (hasRestocker && isRestockerHired) 'stocker',
-      if (rules.farmerHired) 'farmer',
-      if (rules.guardHired) 'guard',
+      if (rules.farmerHired && rules.farmerEnabled) 'farmer',
+      if (rules.guardHired && rules.guardEnabled) 'guard',
     ]..shuffle(r);
     if (c.isEmpty) return;
     final n = min(c.length, r.nextDouble() < 0.6 ? 1 : 2);
@@ -1282,6 +1282,22 @@ class SimulationEngine with ChangeNotifier {
     } else {
       _regenTimer = 0;
     }
+  }
+
+  /// Pushes the player away step by step; stops in front of shelves, desks and walls (never inside them).
+  void knockPlayerBack(double ux, double uy, double dist) {
+    const double stepLen = 10.0;
+    double moved = 0;
+    while (moved < dist) {
+      final nx = (playerX + ux * stepLen).clamp(520.0, worldWidth - 520.0).toDouble();
+      final ny = (playerY + uy * stepLen).clamp(300.0, 940.0).toDouble();
+      if (!_canMoveTo(nx, ny)) break;
+      playerX = nx;
+      playerY = ny;
+      moved += stepLen;
+    }
+    velX = 0;
+    velY = 0;
   }
 
   /// Creatures and bosses (not plain thieves) try to hit the player when close.

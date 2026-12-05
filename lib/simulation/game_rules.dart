@@ -182,6 +182,9 @@ class GameRules {
   final Set<String> farmsOwned = {...initialUnlockedFarmIds};
   bool farmerHired = false;
   bool guardHired = false;
+  /// On/off switches in the Staff tab (an off worker does not work and is not paid).
+  bool farmerEnabled = true;
+  bool guardEnabled = true;
   bool riderHired = false;
   int adDays = 0;
   bool introShown = false;
@@ -373,6 +376,8 @@ class GameRules {
       ..addAll(initialUnlockedFarmIds);
     farmerHired = false;
     guardHired = false;
+    farmerEnabled = true;
+    guardEnabled = true;
     riderHired = false;
     adDays = 0;
     introShown = false;
@@ -492,8 +497,7 @@ class GameRules {
           e.playSfx('hit');
           if (d < 190) {
             final n = max(1.0, d);
-            e.playerX = (e.playerX + dx / n * 150).clamp(520.0, e.worldWidth - 520.0).toDouble();
-            e.playerY = (e.playerY + dy / n * 150).clamp(300.0, 940.0).toDouble();
+            e.knockPlayerBack(dx / n, dy / n, 150.0); // stops at shelves, desks and walls
             e.spawnParticle(e.playerX, e.playerY - 40, 'Knocked back!', Colors.redAccent, size: 15);
           }
         }
@@ -747,8 +751,8 @@ class GameRules {
 
   List<MapEntry<String, double>> staffWages() {
     final l = <MapEntry<String, double>>[];
-    if (farmerHired && !e.staffOnLeave.contains('farmer')) l.add(const MapEntry('Farmer', farmerWage));
-    if (guardHired && !e.staffOnLeave.contains('guard')) l.add(const MapEntry('Night guard', guardWage));
+    if (farmerOn) l.add(const MapEntry('Farmer', farmerWage));
+    if (guardOn) l.add(const MapEntry('Night guard', guardWage));
     if (guard2On) l.add(const MapEntry('Night guard #2', guardWage));
     if (farmer2On) l.add(const MapEntry('Farmer #2', farmerWage));
     l.add(MapEntry('Rent', rent));
@@ -813,8 +817,8 @@ class GameRules {
   final StaffHelper guard = StaffHelper();
   final StaffHelper guard2 = StaffHelper();
 
-  bool get farmerOn => farmerHired && !e.staffOnLeave.contains('farmer');
-  bool get guardOn => guardHired && !e.staffOnLeave.contains('guard');
+  bool get farmerOn => farmerHired && farmerEnabled && !e.staffOnLeave.contains('farmer');
+  bool get guardOn => guardHired && guardEnabled && !e.staffOnLeave.contains('guard');
   bool get farmer2On => farmerOn && lvl('farmer2') > 0;
   bool get farmerVisible => farmerOn && !e.isNight;
   bool get farmer2Visible => farmer2On && !e.isNight;
@@ -1205,6 +1209,8 @@ class GameRules {
         'farms': farmsOwned.toList(),
         'farmer': farmerHired,
         'guard': guardHired,
+        'farmerOn': farmerEnabled,
+        'guardOn': guardEnabled,
         'rider': riderHired,
         'adDays': adDays,
         'stolenFarm': stolenFarmId,
@@ -1241,6 +1247,8 @@ class GameRules {
     if (fo is List) farmsOwned.addAll(fo.map((x) => '$x'));
     farmerHired = m['farmer'] == true;
     guardHired = m['guard'] == true;
+    farmerEnabled = m['farmerOn'] != false;
+    guardEnabled = m['guardOn'] != false;
     riderHired = m['rider'] == true;
     adDays = (m['adDays'] as num?)?.toInt() ?? 0;
     stolenFarmId = m['stolenFarm'] as String?;
