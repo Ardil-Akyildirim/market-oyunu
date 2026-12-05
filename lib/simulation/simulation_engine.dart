@@ -31,7 +31,7 @@ class SimulationEngine with ChangeNotifier {
   int restockerLevel = 1;
 
   /// Taşıyıcının her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8.
-  int get restockerCapPerType => 4; // fixed: the stocker has no upgrades
+  int get restockerCapPerType => 4 + 2 * rules.lvl('stockbag'); // 4, then 6 / 8 with the end-game satchel upgrades
   bool get canUpgradeRestocker => false; // stocker upgrades were removed
   double get nextRestockerUpgradeCost {
     switch (restockerLevel) {
@@ -1918,32 +1918,12 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
 
-    // 1. Oyuncunun elinde bu alanın ekipmanı (Süt Kovası / Tırpan / Yumurta Kovası) yoksa önce standa gidip alsın!
-    if (playerTool != farm.requiredTool) {
-      final playerPos = Offset(playerX, playerY);
-      if ((playerPos - farm.toolStandPos).distance < 75) {
-        equipToolFromStand(farm);
-      } else {
-        final keepCheeseFlag = pendingDeliverMilkToCheese;
-        pendingAutoFarmId = farm.id;
-        _pendingToolOnly = false;
-        setTargetMove(farm.toolStandPos.dx, farm.toolStandPos.dy + 12, clearPendingFarm: false);
-        pendingDeliverMilkToCheese = keepCheeseFlag;
-        spawnParticle(
-          farm.toolStandPos.dx,
-          farm.toolStandPos.dy - 20,
-          '${farm.requiredTool.emoji} Picking Up ${farm.requiredTool.name} First...',
-          Colors.cyanAccent,
-          size: 14,
-        );
-        return;
-      }
-    }
-
     // 2. Elinde ekipman varsa doğrudan çiftliğin İÇİNE (ineğin / mahsulün / folluğun yanına) girsin!
     final keepCheeseFlag = pendingDeliverMilkToCheese;
     final spot = _findBestReadySpot(farm, preferredPos ?? Offset(playerX, playerY));
     if (spot != null) {
+      // The tool is picked up automatically (no stand needed).
+      if (playerTool != farm.requiredTool) equipToolFromStand(farm);
       pendingAutoFarmId = farm.id;
       _pendingToolOnly = false;
       setTargetMove(spot.x, spot.y, clearPendingFarm: false);
@@ -2004,28 +1984,13 @@ class SimulationEngine with ChangeNotifier {
       }
     }
 
-    // 1. Eğer oyuncu otomatik olarak önce kova/tırpan standına yürüyorsa:
-    if (pendingAutoFarmId != null) {
-      final farm = farmProducers.firstWhere((f) => f.id == pendingAutoFarmId, orElse: () => farmProducers.first);
-
-      if (playerTool != farm.requiredTool && (playerPos - farm.toolStandPos).distance < 55) {
-        equipToolFromStand(farm);
-        if (_pendingToolOnly) {
-          pendingAutoFarmId = null;
-          _pendingToolOnly = false;
-          targetMoveX = null;
-          targetMoveY = null;
-          return;
+    // Entering a farm picks up its tool automatically.
+    if (playerTool == null) {
+      for (final f in farmProducers) {
+        if (f.isUnlocked && f.rect.contains(playerPos)) {
+          equipToolFromStand(f);
+          break;
         }
-        final keepCheese = pendingDeliverMilkToCheese;
-        final nextSpot = _findBestReadySpot(farm, playerPos);
-        if (nextSpot != null) {
-          setTargetMove(nextSpot.x, nextSpot.y, clearPendingFarm: false);
-        } else {
-          setTargetMove(farm.gateCenter.dx, farm.rect.top + 85, clearPendingFarm: false);
-          pendingAutoFarmId = null;
-        }
-        pendingDeliverMilkToCheese = keepCheese;
       }
     }
 
@@ -2036,7 +2001,7 @@ class SimulationEngine with ChangeNotifier {
         (f) =>
             f.isUnlocked &&
             f.requiredTool == playerTool &&
-            (f.rect.inflate(14).contains(playerPos) || (playerPos - f.toolStandPos).distance < 85),
+            f.rect.inflate(14).contains(playerPos),
       );
       final walkingIntoMatchingFarm = pendingAutoFarmId != null &&
           farmProducers.any((f) => f.id == pendingAutoFarmId && f.requiredTool == playerTool);
@@ -4378,19 +4343,6 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
 
-    // 🧺🌾 Çiftlik Alet Standları (Tıklayınca veya [E] basınca ekipmanı alıp içeri girer)
-    for (var farm in farmProducers) {
-      if (!farm.isUnlocked) continue;
-      if ((playerPos - farm.toolStandPos).distance < 58) {
-        activeInteractionText =
-            '${farm.requiredTool.emoji} Take ${farm.requiredTool.name} & Go Inside [E / Click]';
-        activeInteractionAction = () {
-          startAutoFarmHarvest(farm);
-        };
-        return;
-      }
-    }
-
     // 🐄🌾🐔🍎🍅🌶️🥖 Çiftlik Alanları Etkileşimi
     for (var farm in farmProducers) {
       if (farm.rect.inflate(45).contains(playerPos)) {
@@ -4406,15 +4358,6 @@ class SimulationEngine with ChangeNotifier {
                 carriedBox!.currentCount >= carriedBox!.maxCount ||
                 carriedBox!.isCourierPackage)) {
           activeInteractionText = '⚠️ You are holding items! Take them to the store shelf (or the Packing Table)!';
-          return;
-        }
-
-        if (playerTool != farm.requiredTool) {
-          activeInteractionText =
-              '${farm.requiredTool.emoji} Take the ${farm.requiredTool.name} at the Entrance First! (Click / [E])';
-          activeInteractionAction = () {
-            startAutoFarmHarvest(farm);
-          };
           return;
         }
 

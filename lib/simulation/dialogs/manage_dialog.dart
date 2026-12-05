@@ -416,15 +416,15 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
     final maxed = u.id != 'ads' && l >= u.maxLevel;
     final needLevel = engine.storeLevel < u.minStoreLevel;
     final needDay = engine.day < u.minDay;
-    final needCashier = u.id == 'training' && !engine.hasAutoCashier;
+    final needHelper = rules.upgradeNeeds(u);
     String desc = maxed ? u.descs.last : u.descs[l];
     String? lockMsg;
     if (needLevel) {
       lockMsg = '{lock} Store level ${u.minStoreLevel} needed';
     } else if (needDay) {
       lockMsg = '{lock} Available from day ${u.minDay}';
-    } else if (needCashier) {
-      lockMsg = '{lock} Hire the cashier first';
+    } else if (needHelper != null) {
+      lockMsg = '{lock} $needHelper';
     }
     return _card(
       icon: '{star}',

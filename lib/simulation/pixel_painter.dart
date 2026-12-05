@@ -444,7 +444,6 @@ class PixelPainter extends CustomPainter {
       } else if (farm.zoneType == FarmZoneType.coop) {
         _drawChickenFarm(c, farm);
       }
-      _drawToolStand(c, farm);
     }
   }
 
@@ -988,8 +987,11 @@ class PixelPainter extends CustomPainter {
         if (h.carryCount > 0) _r(c, _snap(h.x), _snap(h.y), -3, -12, 6, 5, const Color(0xFF9C7A3A));
       });
     }
-    if (engine.rules.guardVisible) {
-      final h = engine.rules.guard;
+    for (final gv in [
+      if (engine.rules.guardVisible) engine.rules.guard,
+      if (engine.rules.guard2Visible) engine.rules.guard2,
+    ]) {
+      final h = gv;
       add(h.y, () {
         _drawPerson(c, h.x, h.y,
             facing: h.facing,

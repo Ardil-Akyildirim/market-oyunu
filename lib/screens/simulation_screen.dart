@@ -351,15 +351,9 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   // TUTORIALS
   // ===============================================================
   Future<void> _loadTutorialState() async {
-    _dayTutorialDone = await TutorialPrefs.isDone(TutorialPrefs.dayKey);
-    _nightTutorialDone = await TutorialPrefs.isDone(TutorialPrefs.nightKey);
-    if (!mounted) return;
-    if (widget.forceTutorial || !_dayTutorialDone) {
-      _startTutorial(
-        buildDayTutorial(_engine.playerX, _engine.playerY),
-        TutorialPrefs.dayKey,
-      );
-    }
+    // The in-game tutorial was removed (see How to Play in the main menu).
+    _dayTutorialDone = true;
+    _nightTutorialDone = true;
   }
 
   void _startTutorial(List<TutorialStep> steps, String prefKey) {
@@ -408,10 +402,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       }
       return;
     }
-    // First night ever: show the night tutorial
-    if (_engine.isNight && !_nightTutorialDone && _dayTutorialDone && _engine.phaseTimer > 0.8) {
-      _startTutorial(buildNightTutorial(), TutorialPrefs.nightKey);
-    }
+    // (no night tutorial any more)
   }
 
   // ===============================================================
@@ -996,8 +987,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
                                 // Tıklanan yer Çiftlik Üretim Alanı (açık veya kilitli) ya da Alet Standı ise
                                 for (var farm in _engine.farmProducers) {
-                                  if ((farm.isUnlocked && (worldPos - farm.toolStandPos).distance < 48) ||
-                                      farm.rect.inflate(10).contains(worldPos)) {
+                                  if (farm.rect.inflate(10).contains(worldPos)) {
                                     _engine.handleFarmZoneOrToolClick(farm, worldPos);
                                     return;
                                   }

@@ -73,7 +73,7 @@ const List<GameEvent> kNightEvents = [
   GameEvent('raccoons', 'Raccoon Rampage', 'Raccoons raid the store! Tiny, FAST and very greedy.',
       night: true, thiefAdd: 4, hpAdd: -9, thiefSpeedMul: 1.5, kind: 4),
   GameEvent('bounty', 'Wanted Posters', 'The sheriff doubled the bounty on thieves tonight.', night: true, bountyMul: 2.0),
-  GameEvent('ufo', 'UFO Night', 'A UFO hovers over the farm. Aliens pay well for a cow... (Needs the Milk Farm)', night: true),
+  GameEvent('ufo', 'UFO Night', 'A UFO steals the harvest of one of your farms: it gives nothing until tomorrow night. (Needs a farm)', night: true),
   GameEvent('eldritch', 'Eldritch Rift', 'The sky tears open. Horrors crawl in: tougher, slower, and they grab more.',
       night: true, dark: true, kind: 1, hpAdd: 2, thiefSpeedMul: 0.8, bountyMul: 1.8),
   GameEvent('poltergeist', 'Poltergeist Night', 'Angry ghosts: very fast, but one hit sends them back.',
@@ -114,6 +114,12 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('tea', 'Herbal Tea Kettle', ['Slowly heal while you are hurt.', 'Heal twice as fast.'], [400, 900], minDay: 3),
   UpgradeDef('shield', 'Riot Shield', ['25% chance to block a creature hit.', '45% chance to block a creature hit.'], [700, 1500],
       minDay: 6),
+  UpgradeDef('stockbag', 'Stocker Satchel', ['Stocker carries 6 items per trip.', 'Stocker carries 8 items per trip.'],
+      [2200, 3800], minStoreLevel: 3, minDay: 10),
+  UpgradeDef('farmbag', 'Farmer Wheelbarrow', ['Farmer carries 6 items per trip.', 'Farmer carries 8 items per trip.'],
+      [2200, 3800], minStoreLevel: 3, minDay: 10),
+  UpgradeDef('guard2', 'Second Night Guard', ['A second night guard joins the first (wage \$65/day).'], [4500],
+      minStoreLevel: 3, minDay: 12),
   UpgradeDef('training', 'Cashier Training', ['Cashier rings up faster.', 'Cashier is lightning fast.'], [500, 1000],
       minStoreLevel: 3),
 ];
@@ -145,7 +151,7 @@ class GameRules {
 
   // ---- Balance knobs -------------------------------------------------
   static const int deadlineDay = 20; // the store is demolished after day 20
-  static const double deedBase = 6500.0; // Land Deed price (reputation gives a discount)
+  static const double deedBase = 13000.0; // Land Deed price (reputation gives a discount)
   static const double debtLimit = -250.0; // below this you are bankrupt
   static const double startReputation = 40.0;
   static const double cashierHireCost = 1000.0;
@@ -191,6 +197,9 @@ class GameRules {
   FarmHarvestSpot? goldenSpot;
   double goldenGlow = 0.0;
   bool ufoActive = false;
+  String? ufoFarmId; // the farm the UFO is hovering over tonight
+  String? stolenFarmId; // farm whose harvest the aliens took (gives nothing the next day)
+  int stolenFarmDay = 0; // the night (day number) it was stolen
   double ufoTimer = 0.0;
   bool _ufoAbducted = false;
   Offset ufoPos = const Offset(330, 1180);
@@ -202,7 +211,7 @@ class GameRules {
 
   int get daysLeft => max(0, deadlineDay + 1 - e.day);
   bool get isBossNight => e.day % 5 == 0;
-  double get deedPrice => (deedBase * (1.0 - reputation / 400.0)).roundToDouble();
+  double get deedPrice => (deedBase * (1.0 - reputation / 500.0)).roundToDouble();
   double get deedRemaining => max(0.0, deedPrice - deedPaid);
   double get deedProgress => deedPrice <= 0 ? 1.0 : (deedPaid / deedPrice).clamp(0.0, 1.0).toDouble();
 
@@ -282,8 +291,26 @@ class GameRules {
         e.storeLevel >= u.minStoreLevel &&
         e.day >= u.minDay &&
         e.cash >= u.costs[l] &&
-        (u.id != 'training' || e.hasAutoCashier);
+        upgradeNeeds(u) == null;
   }
+
+  /// A hint when an upgrade needs a hired helper first (null = nothing missing).
+  String? upgradeNeeds(UpgradeDef u) {
+    switch (u.id) {
+      case 'training':
+        return e.hasAutoCashier ? null : 'Hire the cashier first';
+      case 'stockbag':
+        return e.isRestockerHired ? null : 'Hire the stocker first';
+      case 'farmbag':
+        return farmerHired ? null : 'Hire the farmer first';
+      case 'guard2':
+        return guardHired ? null : 'Hire the night guard first';
+    }
+    return null;
+  }
+
+  int get farmerCap => 4 + 2 * lvl('farmbag');
+  bool get guard2Hired => guardHired && lvl('guard2') > 0;
 
   void buyUpgrade(UpgradeDef u) {
     if (!canBuyUpgrade(u)) return;
@@ -354,6 +381,8 @@ class GameRules {
     dawnNotes.clear();
     dawnRepChange = 0.0;
     ufoActive = false;
+    ufoFarmId = null;
+    stolenFarmId = null;
     goldenSpot = null;
     applyShelfCaps();
     applyFarmOwnership();
@@ -392,7 +421,9 @@ class GameRules {
     }
     e.nightThievesPlanned = max(1, (e.nightThievesPlanned * (1.0 + (threat - 1.0) * 0.6)).round());
     _lastNight = nightEvent?.id ?? '';
-    ufoActive = nightEvent?.id == 'ufo' && farmsOwned.contains('farm_barn');
+    final ownedFarms = e.farmProducers.where((f) => f.isUnlocked).toList();
+    ufoActive = nightEvent?.id == 'ufo' && ownedFarms.isNotEmpty;
+    ufoFarmId = ufoActive ? ownedFarms[Random().nextInt(ownedFarms.length)].id : null;
     _ufoAbducted = false;
     ufoTimer = 0.0;
   }
@@ -513,7 +544,7 @@ class GameRules {
   int get thiefKind => nightEvent?.kind ?? 0;
 
   void onThiefRepelled(Thief t) {
-    addRep(t.isBoss ? 8.0 : 0.6);
+    addRep(t.isBoss ? 5.0 : 0.3);
     if (t.isBoss) {
       bossesDefeated++;
       bossAlive = false;
@@ -536,18 +567,23 @@ class GameRules {
 
   void onCustomerServed() {
     customersServed++;
-    addRep(0.35 * repGainMul);
+    addRep(0.12 * repGainMul);
   }
 
   void onCustomerLost() {
     customersLost++;
-    addRep(-1.0);
+    addRep(-1.2);
   }
 
   /// Dawn: wages are paid; this checks the deadline, the debt and the reputation.
   void onDawn() {
     dawnNotes.clear();
     final before = reputation;
+    if (stolenFarmId != null && e.day == stolenFarmDay + 1) {
+      for (final f in e.farmProducers) {
+        if (f.id == stolenFarmId) dawnNotes.add('👽 The aliens stole the ${f.name}: it gives nothing today.');
+      }
+    }
 
     if (dayEvent?.id == 'cursedgold') {
       addRep(-4);
@@ -555,7 +591,8 @@ class GameRules {
     }
     if (adDays > 0) adDays--;
     addRep(furnitureRepPerDay);
-    addRep(-(0.3 + e.day * 0.03)); // Mega Mart keeps stealing your regulars
+    addRep(-(0.8 + e.day * 0.08)); // Mega Mart keeps stealing your regulars
+    addRep(-reputation * 0.02); // a high reputation is hard to keep: it fades 2% every day
     if (lvl('insurance') > 0 && e.nightStolenValue > 0) {
       final back = (e.nightStolenValue * 0.5).roundToDouble();
       e.cash += back;
@@ -624,22 +661,36 @@ class GameRules {
 
     if (ufoActive && e.isNight) {
       ufoTimer += dt;
-      FarmProducer? barn;
+      FarmProducer? target;
       for (final f in e.farmProducers) {
-        if (f.zoneType == FarmZoneType.barn) barn = f;
+        if (f.id == ufoFarmId) target = f;
       }
-      if (barn != null && barn.spots.isNotEmpty) {
-        final target = barn.spots[1 % barn.spots.length];
-        ufoPos = Offset(target.x + sin(ufoTimer * 1.3) * 26, target.y - 90);
+      if (target != null) {
+        ufoPos = Offset(target.rect.center.dx + sin(ufoTimer * 1.3) * 26, target.rect.center.dy - 90);
         if (!_ufoAbducted && ufoTimer > 12.0) {
           _ufoAbducted = true;
-          target.isReady = false;
-          target.regrowTimer = 0.0;
-          const pay = 140.0;
-          e.cash += pay;
-          e.nightBounty += pay;
-          e.playSfx('cash');
-          e.spawnParticle(target.x, target.y - 50, 'The aliens took a cow and left \$140!', Colors.lightGreenAccent, size: 16);
+          stolenFarmId = target.id;
+          stolenFarmDay = e.day;
+          e.playSfx('error');
+          e.spawnParticle(target.rect.center.dx, target.rect.center.dy - 60, 'The aliens stole the ${target.name}!', Colors.lightGreenAccent, size: 17);
+          e.showToast('👽 Aliens took the ${target.name}: it gives nothing until tomorrow night!', kind: 1, seconds: 5.0);
+        }
+      }
+    }
+
+    // A stolen farm stays empty for the rest of that night and the whole next day.
+    final sid = stolenFarmId;
+    if (sid != null) {
+      if (e.day > stolenFarmDay + 1) {
+        stolenFarmId = null;
+      } else {
+        for (final f in e.farmProducers) {
+          if (f.id != sid) continue;
+          for (final sp in f.spots) {
+            sp.isReady = false;
+            sp.regrowTimer = 0.0;
+            sp.harvestProgress = 0.0;
+          }
         }
       }
     }
@@ -697,6 +748,7 @@ class GameRules {
     final l = <MapEntry<String, double>>[];
     if (farmerHired && !e.staffOnLeave.contains('farmer')) l.add(const MapEntry('Farmer', farmerWage));
     if (guardHired && !e.staffOnLeave.contains('guard')) l.add(const MapEntry('Night guard', guardWage));
+    if (guard2On) l.add(const MapEntry('Night guard #2', guardWage));
     if (riderHired && !e.staffOnLeave.contains('rider')) l.add(const MapEntry('Courier rider', riderWage));
     l.add(MapEntry('Rent', rent));
     return l;
@@ -742,13 +794,17 @@ class GameRules {
 
   final StaffHelper farmer = StaffHelper();
   final StaffHelper guard = StaffHelper();
+  final StaffHelper guard2 = StaffHelper();
+  int _farmerNext = 0; // round-robin pointer so the farmer visits every farm in turn
   double _riderTimer = 0.0;
 
   bool get farmerOn => farmerHired && !e.staffOnLeave.contains('farmer');
   bool get guardOn => guardHired && !e.staffOnLeave.contains('guard');
   bool get riderOn => riderHired && !e.staffOnLeave.contains('rider');
   bool get farmerVisible => farmerOn && !e.isNight;
+  bool get guard2On => guardOn && lvl('guard2') > 0;
   bool get guardVisible => guardOn && e.isNight;
+  bool get guard2Visible => guard2On && e.isNight;
 
   void _walk(StaffHelper h, double tx, double ty, double speed, double dt) {
     final dx = tx - h.x, dy = ty - h.y;
@@ -770,33 +826,38 @@ class GameRules {
       h.y = 1015;
       return;
     }
+    const double speed = 165.0; // same pace as the stocker
     h.moving = false;
     final doorX = e.worldWidth / 2;
     switch (h.state) {
-      case 0: // look for a farm with something ready
+      case 0: // visit the farms in turn (every product gets its share)
         h.timer -= dt;
         if (h.timer > 0) break;
-        h.timer = 2.0;
+        h.timer = 1.0;
         FarmProducer? best;
-        for (final f in e.farmProducers) {
-          if (!f.isUnlocked) continue;
-          if (!farmShelfOpen(f)) continue;
+        final farms = e.farmProducers;
+        for (int k = 0; k < farms.length; k++) {
+          final f = farms[(_farmerNext + k) % farms.length];
+          if (!f.isUnlocked || !farmShelfOpen(f)) continue;
           if (crateCount(f.primaryProduct) >= crateCap) continue;
-          if (f.readySpotCount >= min(2, f.spots.length) && f.readySpotCount > 0 && (best == null || f.readySpotCount > best.readySpotCount)) best = f;
+          if (f.readySpotCount <= 0) continue;
+          best = f;
+          _farmerNext = (farms.indexOf(f) + 1) % farms.length;
+          break;
         }
         if (best != null) {
           h.farm = best;
           h.state = 1;
         } else {
-          _walk(h, doorX + 130, 1015, 90, dt);
+          _walk(h, doorX + 130, 1015, speed, dt);
         }
         break;
       case 1:
         final f = h.farm!;
-        _walk(h, f.rect.center.dx, f.rect.center.dy - 10, 130, dt);
+        _walk(h, f.rect.center.dx, f.rect.center.dy - 10, speed, dt);
         if ((h.x - f.rect.center.dx).abs() < 20 && (h.y - (f.rect.center.dy - 10)).abs() < 20) {
           h.state = 2;
-          h.timer = 3.5;
+          h.timer = 2.5;
         }
         break;
       case 2:
@@ -804,16 +865,17 @@ class GameRules {
         h.work += dt * 12;
         if (h.timer <= 0) {
           final f = h.farm!;
-          int count = 0;
+          final cap = farmerCap;
+          int got = 0;
           for (final sp in f.spots) {
-            if (sp.isReady) {
-              sp.isReady = false;
-              sp.regrowTimer = 0.0;
-              sp.harvestProgress = 0.0;
-              count++;
-            }
+            if (!sp.isReady) continue;
+            if (got >= cap) break;
+            sp.isReady = false;
+            sp.regrowTimer = 0.0;
+            sp.harvestProgress = 0.0;
+            got += min(4, cap - got); // a spot is worth 4 items, same as for the player
           }
-          h.carryCount = count;
+          h.carryCount = got;
           h.state = 3;
         }
         break;
@@ -822,9 +884,9 @@ class GameRules {
         final cs = crateSpot;
         // walk out of the farm to the back door first, then to the crate
         if (h.y > 1040 && (h.x - doorX).abs() > 60) {
-          _walk(h, doorX, 1030, 140, dt);
+          _walk(h, doorX, 1030, speed, dt);
         } else {
-          _walk(h, cs.dx, cs.dy + 20, 140, dt);
+          _walk(h, cs.dx, cs.dy + 20, speed, dt);
         }
         if ((h.x - cs.dx).abs() < 25 && (h.y - (cs.dy + 20)).abs() < 25) {
           if (h.carryCount > 0) {
@@ -835,18 +897,22 @@ class GameRules {
           }
           h.carryCount = 0;
           h.state = 0;
-          h.timer = 1.0;
+          h.timer = 0.5;
         }
         break;
     }
   }
 
   void _updateGuard(double dt) {
-    final h = guard;
+    _updateGuardOne(guard, guardOn, 0.0, dt);
+    _updateGuardOne(guard2, guard2On, 90.0, dt);
+  }
+
+  void _updateGuardOne(StaffHelper h, bool on, double dx0, double dt) {
     h.moving = false;
-    if (!guardOn || !e.isNight) {
+    if (!on || !e.isNight) {
       h.state = 0;
-      h.x = e.worldWidth / 2;
+      h.x = e.worldWidth / 2 + dx0;
       h.y = 300;
       return;
     }
@@ -863,10 +929,10 @@ class GameRules {
       }
     }
     if (best == null) {
-      _walk(h, e.worldWidth / 2, 420, 100, dt);
+      _walk(h, e.worldWidth / 2 + dx0, 420, 100, dt);
       return;
     }
-    _walk(h, best.x, best.y + 22, 150, dt);
+    _walk(h, best.x + (dx0 == 0 ? 0 : 26), best.y + 22, 150, dt);
     if (bd < 70 && h.hit <= 0 && best.phased <= 0) {
       h.hit = 1.7;
       e.guardStrike(best, h.x, h.y);
@@ -922,6 +988,8 @@ class GameRules {
         'guard': guardHired,
         'rider': riderHired,
         'adDays': adDays,
+        'stolenFarm': stolenFarmId,
+        'stolenDay': stolenFarmDay,
         'intro': introShown,
         'crate': {for (final en in crate.entries) en.key.name: en.value},
         'bossType': _bossType,
@@ -955,6 +1023,8 @@ class GameRules {
     guardHired = m['guard'] == true;
     riderHired = m['rider'] == true;
     adDays = (m['adDays'] as num?)?.toInt() ?? 0;
+    stolenFarmId = m['stolenFarm'] as String?;
+    stolenFarmDay = (m['stolenDay'] as num?)?.toInt() ?? 0;
     introShown = m['intro'] == true;
     crate.clear();
     final cr = m['crate'];
