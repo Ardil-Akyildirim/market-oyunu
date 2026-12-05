@@ -184,6 +184,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.nightsSurvived = 0;
       _engine.rules.reset();
       _engine.playerHp = _engine.rules.maxHp;
+      _engine.knockouts = 0;
       _engine.downTimer = 0;
       _engine.hurtTimer = 0;
       _engine.phase = DayPhase.day;
@@ -529,7 +530,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     _engine.tutorialFreeze = true;
     SaveService.clear();
     final onlineScore = OnlineService.computeScore(
-        won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue);
+        won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue, knockouts: _engine.knockouts);
     final online = OnlineService.instance;
     online.pending = (score: onlineScore, day: _engine.day, won: won);
     if (online.signedIn) online.flushPending();

@@ -80,6 +80,7 @@ class SimulationEngine with ChangeNotifier {
   int playerHp = 6;
   double hurtTimer = 0.0; // brief invulnerability + red flash
   double downTimer = 0.0; // knocked out
+  int knockouts = 0; // times knocked out this run (score penalty)
   double _regenTimer = 0.0;
   bool get playerDown => downTimer > 0;
   double playerY = 480;
@@ -268,7 +269,7 @@ class SimulationEngine with ChangeNotifier {
   // Kamyon Animasyonu
   bool isTruckArriving = false;
   double truckX = -260;
-  double truckTargetX = 1000; // stops at the back door
+  double truckTargetX = 1000; // stops in front of the shop entrance (north street)
   List<SimProductType> incomingShipment = [];
 
   // Parçacıklar
@@ -1251,6 +1252,8 @@ class SimulationEngine with ChangeNotifier {
       if (playerHp <= 0) {
         playerHp = 0;
         downTimer = 4.5;
+        knockouts++;
+        rules.addRep(-2);
         carriedBox = null;
         playerTool = null;
         targetMoveX = null;
@@ -1340,7 +1343,7 @@ class SimulationEngine with ChangeNotifier {
     t.bossType = bossKind;
     t.kind = isBoss ? (bossKind == 3 ? 1 : (bossKind == 2 ? 2 : 0)) : rules.thiefKind;
     t.fromBack = fromBack;
-    final target = _pickThiefTarget();
+    final target = _pickThiefTarget(t.kind);
     if (target == null) {
       t.state = ThiefState.fleeing;
     } else {
@@ -1355,7 +1358,7 @@ class SimulationEngine with ChangeNotifier {
     _thiefCounter++;
     final t = Thief(id: 'thief_$_thiefCounter', x: x, y: y, hp: hp, speed: 100.0 * rules.alarmSlow);
     t.kind = kind;
-    final target = _pickThiefTarget();
+    final target = _pickThiefTarget(kind);
     if (target == null) {
       t.state = ThiefState.fleeing;
     } else {
@@ -1365,9 +1368,40 @@ class SimulationEngine with ChangeNotifier {
     thieves.add(t);
   }
 
-  StoreShelf? _pickThiefTarget() {
+  /// What each kind of creature goes for (a ghost does not want eggs, a raccoon does).
+  /// kinds: 0 thief, 1 horror, 2 ghost, 3 cultist, 4 raccoon
+  static const Map<int, Set<SimProductType>> _creatureTaste = {
+    1: {SimProductType.cheese, SimProductType.bread, SimProductType.flour},
+    2: {SimProductType.milk, SimProductType.flour},
+    3: {SimProductType.tomato, SimProductType.pepper, SimProductType.apple},
+    4: {SimProductType.egg, SimProductType.bread, SimProductType.cheese, SimProductType.apple},
+  };
+
+  static String _stealVerb(int kind) {
+    switch (kind) {
+      case 1:
+        return '👹 devoured';
+      case 2:
+        return '👻 drained';
+      case 3:
+        return '🕯️ offered';
+      case 4:
+        return '🦝 snatched';
+      default:
+        return '🦹 stole';
+    }
+  }
+
+  StoreShelf? _pickThiefTarget([int kind = 0]) {
     final candidates = shelves.where((s) => s.isUnlocked && s.currentStock > 0).toList();
     if (candidates.isEmpty) return null;
+    final taste = _creatureTaste[kind];
+    if (taste != null) {
+      final liked = candidates.where((s) => taste.contains(s.assignedProduct)).toList();
+      if (liked.isNotEmpty && Random().nextDouble() < 0.8) {
+        return liked[Random().nextInt(liked.length)];
+      }
+    }
     return candidates[Random().nextInt(candidates.length)];
   }
 
@@ -1382,7 +1416,7 @@ class SimulationEngine with ChangeNotifier {
   void _thiefSneak(Thief t, double dt) {
     var shelf = _shelfById(t.targetShelfId);
     if (shelf == null || shelf.currentStock <= 0) {
-      shelf = _pickThiefTarget();
+      shelf = _pickThiefTarget(t.kind);
       if (shelf == null) {
         t.state = ThiefState.fleeing;
         return;
@@ -1414,7 +1448,7 @@ class SimulationEngine with ChangeNotifier {
         _sfx('steal');
         t.loot = shelf.assignedProduct;
         t.stealTimer = (t.isBoss ? 0.6 : (1.0 - 0.35 * difficulty) * rules.stealSlow);
-        spawnParticle(t.x, t.y - 26, '🦹 -1 ${productCatalog[shelf.assignedProduct]?.emoji ?? ''}', Colors.redAccent, size: 14);
+        spawnParticle(t.x, t.y - 26, '${_stealVerb(t.kind)} ${productCatalog[shelf.assignedProduct]?.emoji ?? ''}', Colors.redAccent, size: 14);
       } else {
         t.state = ThiefState.fleeing;
       }
@@ -3722,8 +3756,9 @@ class SimulationEngine with ChangeNotifier {
       for (int i = 0; i < incomingShipment.length; i++) {
         final pType = incomingShipment[i];
         final def = productCatalog[pType]!;
-        final boxX = worldWidth / 2 - 116 + (i % 5) * 58.0;
-        final boxY = 925.0 - (i ~/ 5) * 46.0;
+        // The truck drives along the front street (north), so the boxes land on the sidewalk there.
+        final boxX = worldWidth / 2 - 261 + (i % 10) * 58.0;
+        final boxY = 130.0 + min(i ~/ 10, 2) * 42.0;
         _sfx('truck');
         deliveryBoxes.add(
           DeliveryBox(
@@ -3737,7 +3772,7 @@ class SimulationEngine with ChangeNotifier {
         );
         spawnParticle(boxX, boxY - 20, 'Delivery!', Colors.amberAccent, size: 14);
       }
-      showToast('Delivery arrived at the BACK DOOR (south)!', kind: 1, seconds: 5.0);
+      showToast('Delivery arrived on the SIDEWALK (north)!', kind: 1, seconds: 5.0);
       incomingShipment.clear();
       isTruckArriving = false;
       truckX = -260;
@@ -3762,19 +3797,27 @@ class SimulationEngine with ChangeNotifier {
     final openShelfCount = openShelves.length;
     final totalShelfLevels = openShelves.fold<int>(0, (sum, s) => sum + s.shelfLevel);
     final maxCustomersNow =
-        min(10 + storeLevel * 4 + openShelfCount + (totalShelfLevels ~/ 2) + (day ~/ 2), 30) +
+        min(10 + storeLevel * 4 + openShelfCount + (totalShelfLevels ~/ 2) + (day ~/ 2),
+                day <= 10 ? 16 : 26) +
             rules.extraCustomerCap;
     if (customerSpawnTimer <= 0 &&
         customers.length < maxCustomersNow &&
         phaseTimeLeft > 8) {
       final rng = Random();
-      final int batchCount = (customers.length < 4 || (storeLevel >= 2 && rng.nextDouble() < 0.4)) ? 2 : 1;
+      final bool earlyGame = day <= 10;
+      final int batchCount = earlyGame
+          ? ((customers.length < 2 && rng.nextDouble() < 0.25) ? 2 : 1)
+          : ((customers.length < 4 || (storeLevel >= 2 && rng.nextDouble() < 0.35)) ? 2 : 1);
       for (int b = 0; b < batchCount && customers.length < maxCustomersNow; b++) {
         _spawnCustomer();
       }
-      // Daha sık ve daha bol müşteri akışı
-      final baseInterval = max(0.9, 3.6 - day * 0.20 - openShelfCount * 0.22 - (storeLevel - 1) * 0.45);
-      customerSpawnTimer = (baseInterval + rng.nextDouble() * 1.1) * rules.intervalMul;
+      // Days 1-10 are gentle (slower flow, eases up to normal); after day 10 it gets harder.
+      final baseInterval = max(earlyGame ? 1.8 : 1.1,
+          3.8 - day * 0.12 - openShelfCount * 0.18 - (storeLevel - 1) * 0.40);
+      final earlyEase = earlyGame ? 1.0 + (10 - day) * 0.07 : 1.0;
+      final lateRamp = day > 10 ? max(0.7, 1.0 - (day - 10) * 0.03) : 1.0;
+      customerSpawnTimer =
+          (baseInterval + rng.nextDouble() * 1.1) * rules.intervalMul * earlyEase * lateRamp;
       _sfx('bell');
     }
 

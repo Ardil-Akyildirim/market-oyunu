@@ -197,12 +197,12 @@ class OnlineService extends ChangeNotifier {
   }
 
   /// Score used for the table: a win beats any loss, faster wins and more cash score higher.
-  static int computeScore({required bool won, required int day, required double cash, required double revenue}) {
+  static int computeScore({required bool won, required int day, required double cash, required double revenue, int knockouts = 0}) {
     final c = cash < 0 ? 0 : cash;
     if (won) {
-      return (100000 - day * 2500 + c).round().clamp(1, 1 << 30).toInt();
+      return (100000 - day * 2500 + c - knockouts * 1500).round().clamp(1, 1 << 30).toInt();
     }
-    return (day * 200 + revenue * 0.1).round().clamp(0, 49999).toInt();
+    return (day * 200 + revenue * 0.1 - knockouts * 40).round().clamp(0, 49999).toInt();
   }
 
   String get _docs =>

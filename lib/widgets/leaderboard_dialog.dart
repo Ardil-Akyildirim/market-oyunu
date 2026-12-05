@@ -4,7 +4,9 @@ import 'pixel_ui.dart';
 
 /// Global leaderboard + log in / sign up (email and password).
 class LeaderboardDialog extends StatefulWidget {
-  const LeaderboardDialog({super.key});
+  /// accountOnly: opened from the "LOG IN / SIGN UP" menu button (no score list).
+  const LeaderboardDialog({super.key, this.accountOnly = false});
+  final bool accountOnly;
 
   @override
   State<LeaderboardDialog> createState() => _LeaderboardDialogState();
@@ -25,7 +27,11 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
   void initState() {
     super.initState();
     _svc.addListener(_onSvc);
-    _loadScores();
+    if (widget.accountOnly) {
+      _authView = !_svc.signedIn;
+    } else {
+      _loadScores();
+    }
   }
 
   void _onSvc() {
@@ -76,6 +82,10 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
         _authView = false;
       });
       _pass.clear();
+      if (widget.accountOnly) {
+        Navigator.of(context).pop();
+        return;
+      }
       _loadScores();
     } catch (e) {
       if (mounted) {
@@ -154,7 +164,15 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
                       _signup = !_signup;
                       _error = null;
                     })),
-            _btn('Back', _busy ? null : () => setState(() => _authView = false)),
+            _btn(widget.accountOnly ? 'Cancel' : 'Back', _busy
+                ? null
+                : () {
+                    if (widget.accountOnly) {
+                      Navigator.of(context).pop();
+                    } else {
+                      setState(() => _authView = false);
+                    }
+                  }),
           ],
         ),
       ],
@@ -163,6 +181,12 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
 
   Widget _board() {
     final me = _svc.uid;
+    if (widget.accountOnly) {
+      return Text(
+        _svc.signedIn ? 'Signed in as ${_svc.nickname}' : 'Not signed in.',
+        style: const TextStyle(color: kGold, fontSize: 14, fontWeight: FontWeight.w800),
+      );
+    }
     Widget body;
     if (_loadError != null) {
       body = Text(_loadError!, style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 13));
@@ -223,7 +247,7 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
           ),
         body,
         const SizedBox(height: 4),
-        const Text('Win = 100000 - 2500 per day + cash. Faster wins score higher.',
+        const Text('Win = 100000 - 2500 per day + cash - 1500 per knockout.',
             style: TextStyle(color: Colors.white38, fontSize: 12)),
       ],
     );
@@ -232,12 +256,12 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
   @override
   Widget build(BuildContext context) {
     return PixelDialog(
-      title: const Text('LEADERBOARD'),
+      title: Text(widget.accountOnly ? 'ACCOUNT' : 'LEADERBOARD'),
       content: _authView ? _authForm() : _board(),
       actions: _authView
           ? null
           : [
-              _btn('Refresh', _loadScores),
+              if (!widget.accountOnly) _btn('Refresh', _loadScores),
               if (_svc.signedIn)
                 _btn('Log out', () => _svc.signOut())
               else

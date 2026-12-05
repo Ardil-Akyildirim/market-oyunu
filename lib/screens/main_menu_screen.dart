@@ -27,17 +27,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
     _anim = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
     SettingsService.instance.load();
     OnlineService.instance.load();
+    OnlineService.instance.addListener(_onOnline);
     _refreshSave();
     AudioService.instance.playMusic('menu');
   }
 
   @override
   void dispose() {
+    OnlineService.instance.removeListener(_onOnline);
     _anim.dispose();
     super.dispose();
   }
 
   Map<String, dynamic>? _save;
+
+  void _onOnline() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _refreshSave() async {
     final s = await SaveService.load();
@@ -113,7 +119,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
           child: Text(
             '{sun} DAY\n'
             '• Customers walk in, pick items and queue at a register. Stand at the register (or use Cashier View) and scan their items, then take the payment.\n'
-            '• {computer} Computer: order wholesale boxes. The truck drops them at the back door.\n'
+            '• {computer} Computer: order wholesale boxes. The truck drops them on the sidewalk out front.\n'
             '• Boxes on the floor: press ACT next to one to pick it up, walk to a matching shelf and keep pressing ACT to stack the items. DROP puts what you hold on the floor.\n'
             '• Shelves: with empty hands, ACT takes one item from a shelf you are standing at.\n'
             '• {bike} Courier: when a courier order appears, bring the items to the packing desk, tape the package and hand it to the courier before time runs out.\n'
@@ -251,6 +257,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
                     _menuButton('HOW TO PLAY', _showHowToPlay),
                     const SizedBox(height: 10),
                     _menuButton('LEADERBOARD', () => showDialog(context: context, builder: (_) => const LeaderboardDialog())),
+                    const SizedBox(height: 10),
+                    _menuButton(
+                        OnlineService.instance.signedIn ? 'ACCOUNT' : 'LOG IN / SIGN UP',
+                        () => showDialog(
+                            context: context, builder: (_) => const LeaderboardDialog(accountOnly: true))),
                     const SizedBox(height: 10),
                     _menuButton('SETTINGS', () => showDialog(context: context, builder: (_) => const SettingsDialog())),
                     const SizedBox(height: 10),
