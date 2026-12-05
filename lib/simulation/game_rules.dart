@@ -104,7 +104,6 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('bulk', 'Bulk Contracts', ['Wholesale boxes 8% cheaper.', 'Wholesale boxes 16% cheaper.'], [600, 1300],
       minStoreLevel: 2, minDay: 4),
   UpgradeDef('insurance', 'Night Insurance', ['Get 50% of the stolen value back at dawn.'], [800], minDay: 5),
-  UpgradeDef('courier', 'Courier Service', ['Courier bike visits daily with big package orders.'], [500], minStoreLevel: 2),
   UpgradeDef('coffee', 'Coffee Machine', ['You walk 10% faster.', 'You walk 20% faster.'], [400, 900], minStoreLevel: 2),
   UpgradeDef('alarm', 'Alarm Bell', ['Thieves move 15% slower inside the store.', 'Thieves move 25% slower.'], [650, 1400],
       minDay: 3),
@@ -159,10 +158,11 @@ class GameRules {
   static const List<double> cashierCosts = [1000.0, 1500.0, 2000.0];
   static const double farmerCost = 700.0;
   static const double guardCost = 900.0;
-  static const double riderCost = 800.0;
+  static const int guardMaxHp = 6;
+  static const double riderCost = 1400.0;
+  static const int courierMinDay = 8;
   static const double farmerWage = 55.0;
   static const double guardWage = 65.0;
-  static const double riderWage = 45.0;
   static const int cashierMinLevel = 3;
   static const int stockerMinLevel = 2;
 
@@ -246,7 +246,8 @@ class GameRules {
   double get cashierInterval => const [1.1, 0.8, 0.55][lvl('training').clamp(0, 2).toInt()];
 
   // night fighting
-  bool get courierService => lvl('courier') > 0;
+  /// Courier Service is hired in the Staff tab (no more upgrade, no auto rider).
+  bool get courierService => riderHired;
   int get maxHp => 6 + 2 * lvl('vest');
   double get regenEvery => lvl('tea') == 0 ? 0.0 : (lvl('tea') == 1 ? 14.0 : 7.0);
   double get blockChance => lvl('shield') == 0 ? 0.0 : (lvl('shield') == 1 ? 0.25 : 0.45);
@@ -455,7 +456,7 @@ class GameRules {
 
   int get bossHp {
     const mult = [1.0, 1.6, 1.3, 1.7];
-    return ((10 + e.day * 1.1) * mult[bossType] * (1.0 + (threat - 1.0) * 0.5)).round();
+    return ((10 + e.day * 0.9) * mult[bossType] * (1.0 + (threat - 1.0) * 0.5)).round();
   }
 
   double get bossSpeed => const [128.0, 78.0, 112.0, 96.0][bossType];
@@ -592,7 +593,7 @@ class GameRules {
     }
     if (adDays > 0) adDays--;
     addRep(furnitureRepPerDay);
-    addRep(-(0.8 + e.day * 0.08)); // Mega Mart keeps stealing your regulars
+    addRep(-(0.8 + e.day * 0.05)); // Mega Mart keeps stealing your regulars
     addRep(-reputation * 0.02); // a high reputation is hard to keep: it fades 2% every day
     if (lvl('insurance') > 0 && e.nightStolenValue > 0) {
       final back = (e.nightStolenValue * 0.5).roundToDouble();
@@ -636,7 +637,6 @@ class GameRules {
   void update(double dt) {
     _updateFarmer(dt);
     _updateGuard(dt);
-    _updateRider(dt);
     final ev = dayEvent;
     if (!e.isNight && ev?.id == 'goldencow') {
       _goldenTimer -= dt;
@@ -743,7 +743,7 @@ class GameRules {
   }
 
   // ---- Staff -------------------------------------------------------------
-  double get rent => 30.0 + 5.0 * e.day;
+  double get rent => 30.0 + 5.0 * min(e.day, 10) + 3.5 * max(0, e.day - 10);
 
   List<MapEntry<String, double>> staffWages() {
     final l = <MapEntry<String, double>>[];
@@ -751,7 +751,6 @@ class GameRules {
     if (guardHired && !e.staffOnLeave.contains('guard')) l.add(const MapEntry('Night guard', guardWage));
     if (guard2On) l.add(const MapEntry('Night guard #2', guardWage));
     if (farmer2On) l.add(const MapEntry('Farmer #2', farmerWage));
-    if (riderHired && !e.staffOnLeave.contains('rider')) l.add(const MapEntry('Courier rider', riderWage));
     l.add(MapEntry('Rent', rent));
     return l;
   }
@@ -813,11 +812,9 @@ class GameRules {
   final StaffHelper farmer2 = StaffHelper();
   final StaffHelper guard = StaffHelper();
   final StaffHelper guard2 = StaffHelper();
-  double _riderTimer = 0.0;
 
   bool get farmerOn => farmerHired && !e.staffOnLeave.contains('farmer');
   bool get guardOn => guardHired && !e.staffOnLeave.contains('guard');
-  bool get riderOn => riderHired && !e.staffOnLeave.contains('rider');
   bool get farmer2On => farmerOn && lvl('farmer2') > 0;
   bool get farmerVisible => farmerOn && !e.isNight;
   bool get farmer2Visible => farmer2On && !e.isNight;
@@ -849,6 +846,100 @@ class GameRules {
     return (sh.currentStock + crateCount(f.primaryProduct)) / max(1, sh.maxCapacity);
   }
 
+  // ---- Farmer routing (walls!) ----------------------------------------------
+  // The back wall of the store is at y=990 with a gap at the door; every farm is fenced with a
+  // gate on its top side. Farmers follow waypoints: door -> corridor -> farm gate -> spot.
+  static const double _band = 1075.0; // free corridor south of the store, north of the farms
+
+  double _channelX(double gx) => (gx - 680).abs() <= (gx - 1320).abs() ? 680.0 : 1320.0;
+
+  bool _isRow2(FarmProducer f) => f.rect.top > 1400;
+
+  void _farmExitPts(FarmProducer f, List<Offset> pts) {
+    final gx = f.gateCenter.dx;
+    pts.add(Offset(gx, f.rect.top + 40));
+    pts.add(Offset(gx, f.rect.top - 24));
+    if (_isRow2(f)) {
+      final ch = _channelX(gx);
+      pts.add(Offset(gx, 1500));
+      pts.add(Offset(ch, 1500));
+      pts.add(Offset(ch, _band));
+    } else {
+      pts.add(Offset(gx, _band));
+    }
+  }
+
+  void _farmEntryPts(FarmProducer f, List<Offset> pts) {
+    final gx = f.gateCenter.dx;
+    if (_isRow2(f)) {
+      final ch = _channelX(gx);
+      pts.add(Offset(ch, _band));
+      pts.add(Offset(ch, 1500));
+      pts.add(Offset(gx, 1500));
+    } else {
+      pts.add(Offset(gx, _band));
+    }
+    pts.add(Offset(gx, f.rect.top - 24));
+    pts.add(Offset(gx, f.rect.top + 40));
+  }
+
+  List<Offset> _routePts(StaffHelper h, {FarmProducer? toFarm, Offset? toSpot, Offset? toCrate, Offset? toHome}) {
+    final doorX = e.worldWidth / 2;
+    final here = Offset(h.x, h.y);
+    if (toFarm != null && toSpot != null && toFarm.rect.inflate(4).contains(here)) return [toSpot];
+    final pts = <Offset>[];
+    if (h.y < 990) {
+      pts.add(Offset(doorX, 975));
+      pts.add(Offset(doorX, 1030));
+    } else {
+      for (final f in e.farmProducers) {
+        if (f.rect.inflate(6).contains(here)) {
+          _farmExitPts(f, pts);
+          break;
+        }
+      }
+    }
+    if (toFarm != null && toSpot != null) {
+      _farmEntryPts(toFarm, pts);
+      pts.add(toSpot);
+    } else if (toCrate != null) {
+      pts.add(Offset(doorX, _band));
+      pts.add(Offset(doorX, 1030));
+      pts.add(Offset(doorX, 975));
+      pts.add(toCrate);
+    } else if (toHome != null) {
+      pts.add(toHome);
+    }
+    return pts;
+  }
+
+  /// Walks along h.path; returns true once the path is finished.
+  bool _followPath(StaffHelper h, double speed, double dt) {
+    while (h.path.isNotEmpty) {
+      final p = h.path.first;
+      if ((p.dx - h.x).abs() < 5 && (p.dy - h.y).abs() < 5) {
+        h.path.removeAt(0);
+        continue;
+      }
+      _walk(h, p.dx, p.dy, speed, dt);
+      return false;
+    }
+    return true;
+  }
+
+  bool _spotFree(FarmHarvestSpot sp) => sp.isReady && sp.harvestProgress <= 0.01;
+
+  bool _claimedByOther(StaffHelper other, FarmHarvestSpot sp) =>
+      other.state >= 1 && other.state <= 2 && identical(other.spot, sp);
+
+  FarmHarvestSpot? _freeSpotIn(FarmProducer f, StaffHelper other, {FarmHarvestSpot? except}) {
+    for (final sp in f.spots) {
+      if (identical(sp, except)) continue;
+      if (_spotFree(sp) && !_claimedByOther(other, sp)) return sp;
+    }
+    return null;
+  }
+
   /// [idx] 0 = first farmer (crate right of the door), 1 = second farmer (crate on the left).
   void _updateFarmerOne(StaffHelper h, StaffHelper other, bool on, int idx, double dt) {
     final double side = idx == 0 ? 1.0 : -1.0;
@@ -856,11 +947,15 @@ class GameRules {
       h.state = 0;
       h.x = e.worldWidth / 2 + 130 * side;
       h.y = 1015;
+      h.path.clear();
+      h.spot = null;
+      h.carryCount = 0;
       return;
     }
     const double speed = 165.0; // same pace as the stocker
     h.moving = false;
     final doorX = e.worldWidth / 2;
+    final home = Offset(doorX + 130 * side, 1015);
     switch (h.state) {
       case 0: // visit the farms in turn (every product gets its share)
         h.timer -= dt;
@@ -872,68 +967,128 @@ class GameRules {
         for (final f in e.farmProducers) {
           if (!f.isUnlocked || !farmShelfOpen(f)) continue;
           if (crateCountAt(idx, f.primaryProduct) >= crateCap) continue;
-          if (f.readySpotCount <= 0) continue;
+          if (_freeSpotIn(f, other) == null) continue;
           if (other.state >= 1 && other.state <= 2 && identical(other.farm, f)) continue; // the other farmer is on it
           cands.add(f);
         }
         cands.sort((a, b) => _farmStock(a).compareTo(_farmStock(b)));
         FarmProducer? best;
         if (cands.isNotEmpty) {
-          best = (idx == 1 && other.state == 0 && cands.length > 1) ? cands[1] : cands.first;
+          best = (idx == 1 && (other.state == 0 || other.state == 4) && cands.length > 1) ? cands[1] : cands.first;
         }
         if (best != null) {
+          final sp = _freeSpotIn(best, other)!;
           h.farm = best;
+          h.spot = sp;
+          h.path = _routePts(h, toFarm: best, toSpot: Offset(sp.x, sp.y + 18));
           h.state = 1;
-        } else {
-          _walk(h, doorX + 130 * side, 1015, speed, dt);
+        } else if ((h.x - home.dx).abs() > 6 || (h.y - home.dy).abs() > 6) {
+          h.path = _routePts(h, toHome: home);
+          h.state = 4;
+        }
+        break;
+      case 4: // nothing to harvest: walk home (a new job can interrupt this)
+        h.timer -= dt;
+        if (h.timer <= 0) {
+          h.timer = 1.0;
+          bool anyJob = false;
+          for (final f in e.farmProducers) {
+            if (!f.isUnlocked || !farmShelfOpen(f)) continue;
+            if (crateCountAt(idx, f.primaryProduct) >= crateCap) continue;
+            if (_freeSpotIn(f, other) != null) anyJob = true;
+          }
+          if (anyJob) {
+            h.state = 0;
+            h.timer = 0.0;
+            h.path.clear();
+            break;
+          }
+        }
+        if (_followPath(h, speed, dt)) {
+          h.state = 0;
+          h.timer = 1.0;
         }
         break;
       case 1:
-        final f = h.farm!;
-        _walk(h, f.rect.center.dx, f.rect.center.dy - 10, speed, dt);
-        if ((h.x - f.rect.center.dx).abs() < 20 && (h.y - (f.rect.center.dy - 10)).abs() < 20) {
-          h.state = 2;
-          h.timer = 2.5;
+        {
+          final f = h.farm!;
+          final sp0 = h.spot;
+          if (sp0 == null || !_spotFree(sp0)) {
+            // somebody (you!) took that spot: use another spot of the same product, else pick again
+            final alt = _freeSpotIn(f, other);
+            if (alt == null) {
+              h.state = 0;
+              h.timer = 0.0;
+              h.path.clear();
+              break;
+            }
+            h.spot = alt;
+            h.path = _routePts(h, toFarm: f, toSpot: Offset(alt.x, alt.y + 18));
+          }
+          if (_followPath(h, speed, dt)) {
+            h.state = 2;
+            h.timer = 2.5;
+          }
         }
         break;
       case 2:
-        h.timer -= dt;
-        h.work += dt * 12;
-        if (h.timer <= 0) {
+        {
           final f = h.farm!;
-          final cap = farmerCap;
-          int got = 0;
-          for (final sp in f.spots) {
-            if (!sp.isReady) continue;
-            if (got >= cap) break;
-            sp.isReady = false;
-            sp.regrowTimer = 0.0;
-            sp.harvestProgress = 0.0;
-            got += min(4, cap - got); // a spot is worth 4 items, same as for the player
+          final sp = h.spot;
+          if (sp == null || !_spotFree(sp)) {
+            final alt = _freeSpotIn(f, other);
+            if (alt == null) {
+              h.state = 0;
+              h.timer = 0.0;
+              break;
+            }
+            h.spot = alt;
+            h.path = _routePts(h, toFarm: f, toSpot: Offset(alt.x, alt.y + 18));
+            h.state = 1;
+            break;
           }
-          h.carryCount = got;
-          h.state = 3;
+          h.timer -= dt;
+          h.work += dt * 12;
+          if (h.timer <= 0) {
+            final cap = farmerCap;
+            int got = 0;
+            final order = <FarmHarvestSpot>[sp, ...f.spots.where((x) => !identical(x, sp))];
+            for (final s2 in order) {
+              if (!_spotFree(s2) || _claimedByOther(other, s2)) continue;
+              if (got >= cap) break;
+              s2.isReady = false;
+              s2.regrowTimer = 0.0;
+              s2.harvestProgress = 0.0;
+              got += min(4, cap - got); // a spot is worth 4 items, same as for the player
+            }
+            h.spot = null;
+            if (got <= 0) {
+              h.state = 0;
+              h.timer = 0.0;
+              break;
+            }
+            h.carryCount = got;
+            final cs = crateSpotAt(idx);
+            h.path = _routePts(h, toCrate: Offset(cs.dx, cs.dy + 20));
+            h.state = 3;
+          }
         }
         break;
       case 3:
-        final f = h.farm!;
-        final cs = crateSpotAt(idx);
-        // walk out of the farm to the back door first, then to the crate
-        if (h.y > 1040 && (h.x - doorX).abs() > 60) {
-          _walk(h, doorX, 1030, speed, dt);
-        } else {
-          _walk(h, cs.dx, cs.dy + 20, speed, dt);
-        }
-        if ((h.x - cs.dx).abs() < 25 && (h.y - (cs.dy + 20)).abs() < 25) {
-          if (h.carryCount > 0) {
-            final def = productCatalog[f.primaryProduct]!;
-            crateMap(idx)[f.primaryProduct] = min(crateCap, crateCountAt(idx, f.primaryProduct) + h.carryCount);
-            e.spawnParticle(cs.dx, cs.dy - 40, 'Farmer: +${h.carryCount} ${def.emoji} in the crate', Colors.lightGreenAccent, size: 13);
-            e.playSfx('pickup');
+        {
+          final f = h.farm!;
+          final cs = crateSpotAt(idx);
+          if (_followPath(h, speed, dt)) {
+            if (h.carryCount > 0) {
+              final def = productCatalog[f.primaryProduct]!;
+              crateMap(idx)[f.primaryProduct] = min(crateCap, crateCountAt(idx, f.primaryProduct) + h.carryCount);
+              e.spawnParticle(cs.dx, cs.dy - 40, 'Farmer: +${h.carryCount} ${def.emoji} in the crate', Colors.lightGreenAccent, size: 13);
+              e.playSfx('pickup');
+            }
+            h.carryCount = 0;
+            h.state = 0;
+            h.timer = 0.5;
           }
-          h.carryCount = 0;
-          h.state = 0;
-          h.timer = 0.5;
         }
         break;
     }
@@ -944,15 +1099,56 @@ class GameRules {
     _updateGuardOne(guard2, guard2On, 90.0, dt);
   }
 
+  /// Creatures and bosses can hurt the night guards, just like the player.
+  void creatureVsGuards(Thief t) {
+    if (!e.isNight || t.hp <= 0 || t.atkCd > 0) return;
+    if (!(t.isBoss || t.kind != 0)) return;
+    if (t.state == ThiefState.stunned || t.state == ThiefState.fleeing) return;
+    for (int gi = 0; gi < 2; gi++) {
+      final h = gi == 0 ? guard : guard2;
+      final on = gi == 0 ? guardOn : guard2On;
+      if (!on || h.down > 0 || h.hurt > 0) continue;
+      final dx = h.x - t.x, dy = h.y - t.y;
+      if (dx * dx + dy * dy > 40 * 40) continue;
+      t.atkCd = t.isBoss ? 1.6 : 2.2;
+      final dmg = t.isBoss ? (t.bossType >= 2 ? 3 : 2) : 1;
+      h.hp -= dmg;
+      h.hurt = 1.0;
+      e.playSfx('error');
+      e.spawnParticle(h.x, h.y - 40, '-$dmg HP', Colors.redAccent, size: 15);
+      if (h.hp <= 0) {
+        h.hp = 0;
+        h.down = 4.5;
+        h.state = 0;
+        e.spawnParticle(h.x, h.y - 56, 'GUARD KO!', Colors.redAccent, size: 17);
+      }
+      return;
+    }
+  }
+
   void _updateGuardOne(StaffHelper h, bool on, double dx0, double dt) {
     h.moving = false;
     if (!on || !e.isNight) {
       h.state = 0;
       h.x = e.worldWidth / 2 + dx0;
       h.y = 300;
+      h.hp = guardMaxHp;
+      h.down = 0.0;
+      h.hurt = 0.0;
       return;
     }
     if (h.hit > 0) h.hit -= dt;
+    if (h.hurt > 0) h.hurt -= dt;
+    if (h.down > 0) {
+      // knocked out: lies there, then gets back up with 40% health
+      h.down -= dt;
+      if (h.down <= 0) {
+        h.hp = max(1, (guardMaxHp * 0.4).round());
+        h.hurt = 2.0;
+        e.spawnParticle(h.x, h.y - 40, 'Guard is back up!', Colors.lightGreenAccent, size: 14);
+      }
+      return;
+    }
     // pick the closest thief that is still in the game
     Thief? best;
     double bd = 1e9;
@@ -972,19 +1168,6 @@ class GameRules {
     if (bd < 70 && h.hit <= 0 && best.phased <= 0) {
       h.hit = 1.7;
       e.guardStrike(best, h.x, h.y);
-    }
-  }
-
-  void _updateRider(double dt) {
-    if (!riderOn || !courierService) return;
-    if (e.activeCourierOrder == null) {
-      _riderTimer = 0.0;
-      return;
-    }
-    _riderTimer += dt;
-    if (_riderTimer > 14.0) {
-      _riderTimer = 0.0;
-      e.courierRiderTry();
     }
   }
 
@@ -1108,4 +1291,10 @@ class StaffHelper {
   double hit = 0.0;
   int carryCount = 0;
   FarmProducer? farm;
+  FarmHarvestSpot? spot;
+  List<Offset> path = <Offset>[];
+  // Night-guard health (guards can be hurt and knocked out like the player)
+  int hp = 6;
+  double down = 0.0;
+  double hurt = 0.0;
 }

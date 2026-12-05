@@ -286,7 +286,12 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
           ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
           : (hired
               ? (hiredExtra ?? _tag('Working {check}', Colors.green.shade100, Colors.green.shade900))
-              : _btn('Hire (${_m(cost)})', engine.cash >= cost ? onHire : null, color: Colors.blueGrey.shade700)),
+              : _btn('Hire (${_m(cost)})', engine.cash >= cost
+                  ? () {
+                      engine.cash -= cost;
+                      onHire();
+                    }
+                  : null, color: Colors.blueGrey.shade700)),
     );
   }
 
@@ -386,13 +391,13 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       ),
       _hireCard(
         icon: '{bike}',
-        title: 'Courier Rider',
-        desc: 'Delivers courier orders from the shelf stock automatically (65% of the reward).',
-        unlocked: rules.courierService,
-        lockText: '{lock} Buy the Courier Service upgrade first.',
+        title: 'Courier Service',
+        desc: 'A courier bike visits every day with big package orders. Pack the items at the packing desk and hand the package to the courier yourself.',
+        unlocked: engine.day >= GameRules.courierMinDay && engine.storeLevel >= 2,
+        lockText: '{lock} Available from day ${GameRules.courierMinDay} (store level 2).',
         hired: rules.riderHired,
         cost: GameRules.riderCost,
-        wageText: 'Wage ${_m(GameRules.riderWage)}/day.',
+        wageText: 'One-time fee, no wage.',
         onHire: () => rules.riderHired = true,
         tint: Colors.amber.shade50,
       ),

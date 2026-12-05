@@ -130,7 +130,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
             'STAFF\n'
             '• One cashier per register. The Stocker moves boxes onto shelves, one kind of item per trip (4 items).\n'
             '• The Farmer visits every farm in turn, harvests one kind per trip (4 items) and fills the crate at the back door; you and the stocker empty it.\n'
-            '• The Night Guard fights thieves. A Courier Rider delivers orders.\n'
+            '• The Night Guard fights thieves. The Courier Service (Staff tab, from day 8) brings big package orders.\n'
             '• End-game upgrades let you hire a Second Stocker, a Second Farmer and a Second Night Guard.\n'
             '• After day 10 staff may randomly take a day off (at most 2 at once, often nobody). They are not paid that day.\n\n'
             'GOAL\n'

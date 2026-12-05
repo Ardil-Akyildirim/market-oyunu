@@ -20,7 +20,7 @@ class SimulationEngine with ChangeNotifier {
 
   // Kasiyer ve Stokçu başlangıçta kapalıdır; market seviyesi arttıkça açılır ve işe alınır!
   int cashierCount = 0; // one cashier per register (max 3)
-  /// Staff that take a random day off after day 10: 'cashier', 'stocker', 'farmer', 'guard', 'rider'.
+  /// Staff that take a random day off after day 10: 'cashier', 'stocker', 'farmer', 'guard'.
   final Set<String> staffOnLeave = {};
   bool get hasAutoCashier => cashierCount > 0 && !staffOnLeave.contains('cashier');
   bool cashierFor(int i) => !staffOnLeave.contains('cashier') && i < cashierCount && i < unlockedCheckoutCount;
@@ -1021,7 +1021,7 @@ class SimulationEngine with ChangeNotifier {
     nightThievesRepelled = 0;
     nightStolenValue = 0.0;
     nightBounty = 0.0;
-    nightThievesPlanned = min(3 + day, 10); // thieves show up about as often as customers
+    nightThievesPlanned = day <= 10 ? min(3 + day, 10) : 9; // thieves show up about as often as customers
     thiefSpawnTimer = 3.0;
     rules.onNightStart();
     spawnParticle(playerX, playerY - 40, '🌙 Night falls! Guard the shelves!', Colors.lightBlueAccent, size: 18);
@@ -1029,7 +1029,7 @@ class SimulationEngine with ChangeNotifier {
 
   // ---- Difficulty -------------------------------------------------------
   /// 0 on day 1 (gentle start); from day 2 it jumps to 0.3 and climbs to 1.0 by day 10.
-  double get difficulty => day <= 1 ? 0.0 : (0.3 + 0.7 * ((day - 2) / 6.0)).clamp(0.0, 1.4).toDouble();
+  double get difficulty => day <= 1 ? 0.0 : (0.3 + 0.7 * ((day - 2) / 6.0)).clamp(0.0, 1.15).toDouble();
 
   /// Wholesale prices creep up as the days go by (up to +40%).
   double boxPrice(SimProductDef def) => (def.boxCost * (1.0 + 0.55 * difficulty) * rules.wholesaleMul).roundToDouble();
@@ -1062,7 +1062,6 @@ class SimulationEngine with ChangeNotifier {
       if (hasRestocker && isRestockerHired) 'stocker',
       if (rules.farmerHired) 'farmer',
       if (rules.guardHired) 'guard',
-      if (rules.riderHired) 'rider',
     ]..shuffle(r);
     if (c.isEmpty) return;
     final n = min(c.length, r.nextDouble() < 0.6 ? 1 : 2);
@@ -1233,7 +1232,6 @@ class SimulationEngine with ChangeNotifier {
         'stocker': 'Stocker',
         'farmer': 'Farmer',
         'guard': 'Night guard',
-        'rider': 'Courier rider',
       };
       final list = staffOnLeave.map((k) => names[k] ?? k).join(' & ');
       rules.dawnNotes.add('🏖️ Day off: $list will not work today (and are not paid).');
@@ -1333,6 +1331,7 @@ class SimulationEngine with ChangeNotifier {
     for (int i = thieves.length - 1; i >= 0; i--) {
       final t = thieves[i];
       if (t.isBoss) rules.updateBoss(t, dt);
+      rules.creatureVsGuards(t);
       _creatureAttack(t, dt);
       if (t.hitFlash > 0) t.hitFlash = (t.hitFlash - dt * 4.0).clamp(0.0, 1.0).toDouble();
 
@@ -2152,28 +2151,6 @@ class SimulationEngine with ChangeNotifier {
       _warnedExcessAtDesk = false;
       courierState = CourierState.departing;
     }
-  }
-
-  /// A hired courier rider fulfils the waiting order from the shelf stock (65% of the reward).
-  bool courierRiderTry() {
-    final o = activeCourierOrder;
-    if (o == null || courierState != CourierState.waitingForOrder) return false;
-    final sh = shelfForProduct(o.productType);
-    if (sh == null || !sh.isUnlocked || sh.currentStock < o.requiredQty) return false;
-    sh.currentStock -= o.requiredQty;
-    final pay = (o.rewardAmount * 0.65).roundToDouble();
-    cash += pay;
-    totalRevenue += pay;
-    completedCourierOrders++;
-    _sfx('cash');
-    spawnParticle(courierStation.center.dx, courierStation.top - 25, 'Rider delivered the package! +\$${pay.toStringAsFixed(0)}', Colors.greenAccent, size: 17);
-    activeCourierOrder = null;
-    courierStagedCount = 0;
-    courierStagedProduct = null;
-    courierPackingProgress = 0.0;
-    _warnedExcessAtDesk = false;
-    courierState = CourierState.departing;
-    return true;
   }
 
   /// The night guard hits a thief (uses the normal hit code, from the guard's position).

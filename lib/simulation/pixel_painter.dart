@@ -967,11 +967,15 @@ class PixelPainter extends CustomPainter {
         _drawPerson(c, h.x, h.y,
             facing: h.facing,
             phase: h.moving ? sin(h.walk) : 0.0,
-            shirt: const Color(0xFF2F4F9E),
+            shirt: h.down > 0 || (h.hurt > 0 && (h.hurt * 10).floor() % 2 == 0)
+                ? const Color(0xFFE23B3B)
+                : const Color(0xFF2F4F9E),
             pants: const Color(0xFF1E2430),
             hair: const Color(0xFF14100E),
             hat: const Color(0xFF1A2A5A));
-        _text(c, 'GUARD', h.x, h.y - 31 * kPx, size: 12, color: const Color(0xFF9AB8FF), plate: true);
+        _text(c, h.down > 0 ? 'KO!' : (engine.isNight ? 'GUARD ${h.hp}/${GameRules.guardMaxHp}' : 'GUARD'),
+            h.x, h.y - 31 * kPx, size: 12,
+            color: h.down > 0 ? const Color(0xFFFF6B5A) : const Color(0xFF9AB8FF), plate: true);
         if (h.hit > 1.3) _r(c, _snap(h.x), _snap(h.y), 4, -6, 8, 2, const Color(0xFFF2CF4A));
       });
     }

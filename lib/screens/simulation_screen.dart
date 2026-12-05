@@ -58,6 +58,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   String? _tutorialPrefKey;
   bool _isDawnDialogOpen = false;
   bool _isEndDialogOpen = false;
+  bool _leaving = false;
   String _musicTrack = 'day';
 
   @override
@@ -85,6 +86,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     _loadTutorialState();
 
     _ticker = createTicker((elapsed) {
+      if (_leaving) return;
       if (_lastElapsed == Duration.zero) {
         _lastElapsed = elapsed;
         return;
@@ -500,6 +502,14 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     });
   }
 
+  /// Leaves the game and goes back to the main menu (closes every open dialog too).
+  void _exitToMainMenu() {
+    if (_leaving) return;
+    _leaving = true;
+    _engine.tutorialFreeze = false;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   void _showEndScreen() {
     final r = _engine.rules;
     final won = r.outcome == GameOutcome.won;
@@ -560,11 +570,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
             child: const Text('Leaderboard'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _engine.tutorialFreeze = false;
-              Navigator.of(context).pop();
-            },
+            onPressed: _exitToMainMenu,
             child: const Text('Main menu'),
           ),
           if (won)
@@ -630,11 +636,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
             child: const Text('New Game (Reset)'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _engine.tutorialFreeze = false;
-              Navigator.of(context).pop();
-            },
+            onPressed: _exitToMainMenu,
             child: const Text('Main menu'),
           ),
           FilledButton(
