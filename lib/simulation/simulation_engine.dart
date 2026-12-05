@@ -181,7 +181,6 @@ class SimulationEngine with ChangeNotifier {
   double playerActionAnimTimer = 0.0;
   FarmHarvestSpot? activeHarvestSpot;
   String? pendingAutoFarmId;
-  bool _pendingToolOnly = false;
 
   // 🧀 3D PEYNİR YAPMA MAKİNESİ (Tulum Peyniri reyonu açıldığında aktif olur; Sütü Peynire dönüştürür)
   final Rect cheeseMachineRect = const Rect.fromLTWH(185, 1040, 195, 92);
@@ -832,7 +831,6 @@ class SimulationEngine with ChangeNotifier {
   void setTargetMove(double wx, double wy, {bool clearPendingFarm = true}) {
     if (clearPendingFarm) {
       pendingAutoFarmId = null;
-      _pendingToolOnly = false;
       pendingDeliverMilkToCheese = false;
       pendingPackForCourier = false;
       pendingDeliverToCourier = false;
@@ -873,7 +871,6 @@ class SimulationEngine with ChangeNotifier {
       targetMoveX = null;
       targetMoveY = null;
       pendingAutoFarmId = null;
-      _pendingToolOnly = false;
       pendingDeliverMilkToCheese = false;
       pendingPackForCourier = false;
       pendingDeliverToCourier = false;
@@ -1925,7 +1922,6 @@ class SimulationEngine with ChangeNotifier {
       // The tool is picked up automatically (no stand needed).
       if (playerTool != farm.requiredTool) equipToolFromStand(farm);
       pendingAutoFarmId = farm.id;
-      _pendingToolOnly = false;
       setTargetMove(spot.x, spot.y, clearPendingFarm: false);
       pendingDeliverMilkToCheese = keepCheeseFlag;
     } else {

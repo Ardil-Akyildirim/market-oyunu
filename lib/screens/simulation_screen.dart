@@ -56,8 +56,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   List<TutorialStep>? _tutorialSteps;
   int _tutorialIndex = 0;
   String? _tutorialPrefKey;
-  bool _nightTutorialDone = false;
-  bool _dayTutorialDone = false;
   bool _isDawnDialogOpen = false;
   bool _isEndDialogOpen = false;
   String _musicTrack = 'day';
@@ -352,8 +350,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   // ===============================================================
   Future<void> _loadTutorialState() async {
     // The in-game tutorial was removed (see How to Play in the main menu).
-    _dayTutorialDone = true;
-    _nightTutorialDone = true;
   }
 
   void _startTutorial(List<TutorialStep> steps, String prefKey) {
@@ -369,8 +365,6 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     final key = _tutorialPrefKey;
     if (key != null) {
       TutorialPrefs.setDone(key, true);
-      if (key == TutorialPrefs.dayKey) _dayTutorialDone = true;
-      if (key == TutorialPrefs.nightKey) _nightTutorialDone = true;
     }
     _engine.tutorialFreeze = false;
     if (mounted) {

@@ -555,50 +555,6 @@ class PixelPainter extends CustomPainter {
     }
   }
 
-  void _drawToolStand(Canvas c, FarmProducer farm) {
-    final pos = farm.toolStandPos;
-    final x = _snap(pos.dx - 30);
-    final y = _snap(pos.dy - 14);
-    final isEquipped = engine.playerTool == farm.requiredTool;
-
-    // Shadow & wooden table
-    _r(c, x, y, 1, 9, 20, 3, Pal.shadow);
-    _r(c, x, y, -1, -1, 22, 11, Pal.outline);
-    _r(c, x, y, 0, 0, 20, 9, Pal.wood);
-    _r(c, x, y, 0, 0, 20, 2, Pal.woodLight);
-    _r(c, x, y, 0, 7, 20, 2, Pal.woodDark);
-
-    // Tool icon(s) resting on the stand
-    if (farm.requiredTool == FarmToolType.milkBucket) {
-      _drawPixelMilkBucket(c, pos.dx - 11, pos.dy - 4, hasMilk: false);
-      _drawPixelMilkBucket(c, pos.dx + 11, pos.dy - 4, hasMilk: true);
-    } else if (farm.requiredTool == FarmToolType.scythe) {
-      _drawPixelHoeIcon(c, pos.dx - 8, pos.dy - 2);
-      _drawPixelHoeIcon(c, pos.dx + 10, pos.dy - 2);
-    } else {
-      _drawPixelEggBucket(c, pos.dx - 11, pos.dy - 4, hasEggs: false);
-      _drawPixelEggBucket(c, pos.dx + 11, pos.dy - 4, hasEggs: true);
-    }
-
-    if (farm.isToolStandHovered || isEquipped) {
-      _p.color = isEquipped ? const Color(0xFF4ADE80) : const Color(0xFFFDE68A);
-      _p.style = PaintingStyle.stroke;
-      _p.strokeWidth = kPx;
-      c.drawRect(Rect.fromLTWH(x - 2 * kPx, y - 2 * kPx, 24 * kPx, 13 * kPx), _p);
-      _p.style = PaintingStyle.fill;
-    }
-
-    final label = isEquipped ? 'Equipped: ${farm.requiredTool.name}' : 'Take ${farm.requiredTool.name}';
-    _text(
-      c,
-      label,
-      pos.dx,
-      pos.dy - 28,
-      size: 11,
-      color: isEquipped ? const Color(0xFF7CFC9A) : const Color(0xFFFDE68A),
-      plate: true,
-    );
-  }
 
   void _drawCowFarm(Canvas c, FarmProducer farm) {
     final r = farm.rect;
@@ -1711,18 +1667,6 @@ class PixelPainter extends CustomPainter {
     }
   }
 
-  void _drawPixelHoeIcon(Canvas c, double wx, double wy) {
-    final x = _snap(wx);
-    final y = _snap(wy);
-    // Angled wooden handle + steel hoe head
-    for (int i = -3; i <= 3; i++) {
-      _r(c, x, y, i - 1, -i, 2, 2, Pal.outline);
-      _r(c, x, y, i, -i, 1, 1, const Color(0xFF9B6A32));
-    }
-    _r(c, x, y, 2, -4, 5, 5, Pal.outline);
-    _r(c, x, y, 3, -3, 3, 3, const Color(0xFFCFD8DC));
-    _r(c, x, y, 4, -1, 2, 1, Colors.white);
-  }
 
   void _drawStick(Canvas c, double px, double py) {
     final swinging = engine.stickSwingTimer > 0;
