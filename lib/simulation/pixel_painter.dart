@@ -777,7 +777,9 @@ class PixelPainter extends CustomPainter {
       // Coop ramp on the left wall
       _r(c, cx, cy, -10, gh ~/ 2 - 4, 10, 8, Pal.outline);
       _r(c, cx, cy, -9, gh ~/ 2 - 3, 9, 6, Pal.woodLight);
-      _r(c, cx, cy, 0, gh ~/ 2 - 5, 4, 9, const Color(0xFF1A1411));
+      // doorway aligned exactly with the ramp (was 1px taller than the ramp)
+      _r(c, cx, cy, 0, gh ~/ 2 - 4, 5, 8, Pal.outline);
+      _r(c, cx, cy, 0, gh ~/ 2 - 3, 4, 6, const Color(0xFF1A1411));
     }
 
     // 4 Nests & Chickens
