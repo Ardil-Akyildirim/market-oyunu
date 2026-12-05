@@ -328,20 +328,22 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         title: 'Cashiers ($n/3)',
         desc: engine.storeLevel < GameRules.cashierMinLevel
             ? '{lock} Reach store level ${GameRules.cashierMinLevel}. One cashier per register, ${_m(SimulationEngine.wageCashier)}/day each.'
-            : 'One cashier per register: each rings up the first customer in their own queue. ${_m(SimulationEngine.wageCashier)}/day each.',
-        color: Colors.purple.shade50,
-        border: Colors.purple.shade200,
+            : (n < 3 && !nextCashierOk
+                ? '{lock} Open register ${n + 1} first (level up the store). One cashier per register, ${_m(SimulationEngine.wageCashier)}/day each.'
+                : 'One cashier per register: each rings up the first customer in their own queue. ${_m(SimulationEngine.wageCashier)}/day each.'),
+        color: (n < 3 && !nextCashierOk) ? Colors.grey.shade100 : const Color(0xFFE8F4FF),
+        border: (n < 3 && !nextCashierOk) ? Colors.grey.shade300 : Colors.blueGrey.shade300,
         action: n >= 3
             ? _tag('All registers staffed {check}', Colors.green.shade100, Colors.green.shade900)
             : (!nextCashierOk
-                ? _tag(engine.storeLevel < GameRules.cashierMinLevel ? '{lock} Level ${GameRules.cashierMinLevel}' : '{lock} Open register ${n + 1} first', Colors.grey.shade300, Colors.black87)
+                ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
                 : _btn('Hire cashier for register ${n + 1} (${_m(cashierCost)})', engine.cash >= cashierCost
                     ? () {
                         engine.cash -= cashierCost;
                         engine.cashierCount++;
                         engine.spawnParticle(engine.checkoutCounters[n].center.dx, engine.checkoutCounters[n].top - 20, '{face} Cashier ${n + 1} started working!', Colors.greenAccent, size: 16);
                       }
-                    : null, color: Colors.purple.shade600)),
+                    : null, color: Colors.blueGrey.shade700)),
       ),
       _card(
         icon: '{hardhat}',
@@ -352,9 +354,9 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                 ? 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
                 : 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
         color: stockerOk ? Colors.cyan.shade50 : Colors.grey.shade100,
-        border: stockerOk ? Colors.cyan.shade200 : Colors.grey.shade300,
+        border: stockerOk ? Colors.blueGrey.shade300 : Colors.grey.shade300,
         action: !stockerOk
-            ? null
+            ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
             : (engine.isRestockerHired
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
@@ -376,7 +378,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                         engine.hasRestocker = true;
                         engine.spawnParticle(engine.restocker.x, engine.restocker.y - 30, '{hardhat} Stocker started working!', Colors.cyanAccent, size: 16);
                       }
-                    : null, color: Colors.cyan.shade700)),
+                    : null, color: Colors.blueGrey.shade700)),
       ),
       _hireCard(
         icon: '{hoe}',
