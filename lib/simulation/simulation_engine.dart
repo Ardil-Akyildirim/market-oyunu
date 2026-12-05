@@ -115,7 +115,7 @@ class SimulationEngine with ChangeNotifier {
   static const int maxPlayerCarryLevel = 3;
   int playerCarryLevel = 1;
 
-  /// Oyuncunun her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (en fazla 3 farklı tür).
+  /// Oyuncunun taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (tek seferde tek ürün türü).
   int get playerCarryCapPerType => 2 + 2 * playerCarryLevel.clamp(1, maxPlayerCarryLevel);
   bool get canUpgradePlayerCarry => playerCarryLevel < maxPlayerCarryLevel;
   double get nextPlayerCarryUpgradeCost {
@@ -144,7 +144,7 @@ class SimulationEngine with ChangeNotifier {
     spawnParticle(
       playerX,
       playerY - 36,
-      '🎒 Carry Bag Lv.$playerCarryLevel ($c/$c/$c)!',
+      '🎒 Carry Bag Lv.$playerCarryLevel (carry $c)!',
       Colors.amberAccent,
       size: 16,
     );
@@ -164,7 +164,8 @@ class SimulationEngine with ChangeNotifier {
   bool canCarryMoreOf(SimProductType t) {
     final existing = carriedBoxFor(t);
     if (existing != null) return existing.currentCount < existing.maxCount;
-    return carriedBoxes.length < 3;
+    // One kind of item at a time (carrying several kinds was too buggy).
+    return carriedBoxes.isEmpty;
   }
 
   void removeCarriedBox(CarriedBox b) {
@@ -2937,7 +2938,7 @@ class SimulationEngine with ChangeNotifier {
         if (matchingBox != null) {
           restocker.equippedTool = null;
           _moveWorkerTowards(matchingBox.x, matchingBox.y, workerSpeed, dt);
-          restocker.statusText = '📦 Getting ${def.emoji} (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '📦 Getting ${def.emoji} (one at a time)';
           if ((restocker.x - matchingBox.x).abs() < 24 && (restocker.y - matchingBox.y).abs() < 24) {
             final take = min(capPerType, matchingBox.currentCount);
             restocker.carriedBoxes.add(
@@ -2956,7 +2957,7 @@ class SimulationEngine with ChangeNotifier {
           restocker.equippedTool = null;
           final cp = rules.crateSpot;
           _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
-          restocker.statusText = '📦 Getting ${def.emoji} from Crate (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '📦 Getting ${def.emoji} from Crate (one at a time)';
           if ((restocker.x - cp.dx).abs() < 36 && (restocker.y - (cp.dy + 24)).abs() < 36) {
             final n = rules.crateTake(wantedProd, capPerType);
             if (n > 0) {
@@ -2978,7 +2979,7 @@ class SimulationEngine with ChangeNotifier {
           final mx = cheeseMachineRect.center.dx;
           final my = cheeseMachineRect.bottom + 18;
           _moveWorkerTowards(mx, my, workerSpeed, dt);
-          restocker.statusText = '🧀 Taking Cheese (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '🧀 Taking Cheese (one at a time)';
           if ((restocker.x - mx).abs() < 26 && (restocker.y - my).abs() < 26) {
             cheeseMachineReadyBoxes--;
             restocker.carriedBoxes.add(

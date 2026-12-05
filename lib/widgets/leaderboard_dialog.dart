@@ -20,6 +20,8 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
   bool _signup = false;
   bool _busy = false;
   String? _error;
+  PlayerStats? _stats;
+  bool _statsLoading = false;
   List<ScoreEntry>? _scores;
   String? _loadError;
 
@@ -29,6 +31,7 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
     _svc.addListener(_onSvc);
     if (widget.accountOnly) {
       _authView = !_svc.signedIn;
+      if (_svc.signedIn) _loadStats();
     } else {
       _loadScores();
     }
@@ -44,6 +47,66 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
     _email.dispose();
     _pass.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadStats() async {
+    setState(() => _statsLoading = true);
+    final s = await _svc.fetchMyStats();
+    if (mounted) {
+      setState(() {
+        _stats = s;
+        _statsLoading = false;
+      });
+    }
+  }
+
+  Widget _statRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13))),
+          Text(value, style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.w900, fontSize: 14)),
+        ],
+      ),
+    );
+  }
+
+  Widget _accountView() {
+    if (!_svc.signedIn) {
+      return const Text('Not signed in.', style: TextStyle(color: Colors.white70, fontSize: 14));
+    }
+    final st = _stats;
+    final stats = _statsLoading
+        ? const Text('Loading stats...', style: TextStyle(color: Colors.white70, fontSize: 13))
+        : st == null
+            ? const Text('Could not load your stats (offline?).', style: TextStyle(color: Color(0xFFFF8A80), fontSize: 13))
+            : st.games == 0
+                ? const Text('No games on the board yet. Finish a run to get stats!',
+                    style: TextStyle(color: Colors.white70, fontSize: 13))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _statRow('Best score', '${st.bestScore}'),
+                      _statRow('Best run', st.bestScoreWon ? 'Won on day ${st.bestScoreDay}' : 'Lost on day ${st.bestScoreDay}'),
+                      _statRow('Fastest win', st.fastestWin > 0 ? 'Day ${st.fastestWin}' : '-'),
+                      _statRow('Furthest day', '${st.longestRun}'),
+                      _statRow('Games played', '${st.games}'),
+                      _statRow('Wins', '${st.wins}'),
+                    ],
+                  );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Signed in as ${_svc.nickname}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kGold, fontSize: 14, fontWeight: FontWeight.w800)),
+        ),
+        stats,
+      ],
+    );
   }
 
   Future<void> _loadScores() async {
@@ -83,7 +146,7 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
       });
       _pass.clear();
       if (widget.accountOnly) {
-        Navigator.of(context).pop();
+        _loadStats();
         return;
       }
       _loadScores();
@@ -181,12 +244,7 @@ class _LeaderboardDialogState extends State<LeaderboardDialog> {
 
   Widget _board() {
     final me = _svc.uid;
-    if (widget.accountOnly) {
-      return Text(
-        _svc.signedIn ? 'Signed in as ${_svc.nickname}' : 'Not signed in.',
-        style: const TextStyle(color: kGold, fontSize: 14, fontWeight: FontWeight.w800),
-      );
-    }
+    if (widget.accountOnly) return _accountView();
     Widget body;
     if (_loadError != null) {
       body = Text(_loadError!, style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 13));

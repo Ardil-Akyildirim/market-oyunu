@@ -764,7 +764,7 @@ class CourierOrder {
 
 // Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali)
 class RestockerWorker {
-  static const int maxCarryTypes = 3;
+  static const int maxCarryTypes = 1; // one item type at a time
 
   double x;
   double y;
