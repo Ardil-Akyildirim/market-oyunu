@@ -107,18 +107,19 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('coffee', 'Coffee Machine', ['You walk 10% faster.', 'You walk 20% faster.'], [400, 900], minStoreLevel: 2),
   UpgradeDef('alarm', 'Alarm Bell', ['Thieves move 15% slower inside the store.', 'Thieves move 25% slower.'], [650, 1400],
       minDay: 3),
-  UpgradeDef('salt', 'Salt Lines', ['Eldritch horrors, ghosts and bosses take +1 damage from your stick.'], [1100], minDay: 6),
+  UpgradeDef('salt', 'Salt Lines', ['Eldritch horrors, ghosts and bosses take +1 damage from your stick.'], [1100],
+      minStoreLevel: 4, minDay: 6),
   UpgradeDef('ads', 'Ad Campaign', ['Customers come 25% more often until the end of tomorrow. Buy again any day.'], [300], minDay: 2),
   UpgradeDef('vest', 'Padded Vest', ['+2 max health.', '+4 max health.'], [450, 1000], minDay: 3),
   UpgradeDef('tea', 'Herbal Tea Kettle', ['Slowly heal while you are hurt.', 'Heal twice as fast.'], [400, 900], minDay: 3),
   UpgradeDef('shield', 'Riot Shield', ['25% chance to block a creature hit.', '45% chance to block a creature hit.'], [700, 1500],
-      minDay: 6),
+      minStoreLevel: 4, minDay: 6),
   UpgradeDef('stocker2', 'Second Stocker', ['A second stocker joins the first (extra daily wage).'], [4200],
-      minStoreLevel: 3, minDay: 10),
+      minStoreLevel: 5, minDay: 10),
   UpgradeDef('farmer2', 'Second Farmer', ['A second farmer joins the first (extra daily wage).'], [4200],
-      minStoreLevel: 3, minDay: 10),
+      minStoreLevel: 5, minDay: 10),
   UpgradeDef('guard2', 'Second Night Guard', ['A second night guard joins the first (wage \$65/day).'], [4500],
-      minStoreLevel: 3, minDay: 10),
+      minStoreLevel: 5, minDay: 10),
   UpgradeDef('training', 'Cashier Training', ['Cashier rings up faster.', 'Cashier is lightning fast.'], [500, 1000],
       minStoreLevel: 3),
 ];
@@ -161,6 +162,7 @@ class GameRules {
   static const int guardMaxHp = 6;
   static const double riderCost = 1400.0;
   static const int courierMinDay = 8;
+  static const int courierMinStoreLevel = 4;
   static const double farmerWage = 55.0;
   static const double guardWage = 65.0;
   static const int cashierMinLevel = 3;

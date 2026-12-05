@@ -125,10 +125,16 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
             ? 'Level 2: bigger store, 2nd register, Stocker, more upgrades.'
             : (engine.storeLevel == 2
                 ? 'Level 3: even bigger, 3rd register, and the Cashier can be hired.'
-                : 'More customers at once and more income.'),
+                : (engine.storeLevel == 3
+                    ? 'Level 4: Riot Shield, Salt Lines and the Courier Service unlock.'
+                    : (engine.storeLevel == 4
+                        ? 'Level 5 (max): the end-game upgrades unlock: Second Stocker, Second Farmer, Second Night Guard.'
+                        : 'Maximum level reached. Your store is as big as it gets.'))),
         color: Colors.orange.shade50,
         border: Colors.orange.shade300,
-        action: _btn('Level Up (${_m(upgradeCost)})', engine.cash >= upgradeCost
+        action: engine.storeAtMax
+            ? _tag('MAX LEVEL {check}', Colors.green.shade100, Colors.green.shade900)
+            : _btn('Level Up (${_m(upgradeCost)})', engine.cash >= upgradeCost
             ? () {
                 engine.cash -= upgradeCost;
                 engine.storeLevel++;
@@ -402,8 +408,8 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         icon: '{bike}',
         title: 'Courier Service',
         desc: 'A courier bike visits every day with big package orders. Pack the items at the packing desk and hand the package to the courier yourself.',
-        unlocked: engine.day >= GameRules.courierMinDay && engine.storeLevel >= 2,
-        lockText: '{lock} Available from day ${GameRules.courierMinDay} (store level 2).',
+        unlocked: engine.day >= GameRules.courierMinDay && engine.storeLevel >= GameRules.courierMinStoreLevel,
+        lockText: '{lock} Needs store level ${GameRules.courierMinStoreLevel} and day ${GameRules.courierMinDay}.',
         hired: rules.riderHired,
         cost: GameRules.riderCost,
         wageText: 'One-time fee, no wage.',

@@ -12,6 +12,8 @@ class SimulationEngine with ChangeNotifier {
   double totalRevenue = 0.0;
   int day = 1;
   int storeLevel = 1;
+  static const int maxStoreLevel = 5;
+  bool get storeAtMax => storeLevel >= maxStoreLevel;
 
   /// Mağaza seviyesi arttıkça satışlardan, kurye siparişlerinden ve ödüllerden kazanılan para artar.
   /// Lv.1: x1.00, Lv.2: x1.25, Lv.3: x1.50, Lv.4: x1.75 ...
@@ -300,7 +302,8 @@ class SimulationEngine with ChangeNotifier {
   double get nextLevelUpgradeCost {
     if (storeLevel == 1) return 500.0;
     if (storeLevel == 2) return 900.0;
-    return 1500.0;
+    if (storeLevel == 3) return 1500.0;
+    return 2600.0;
   }
 
   // Kamera Ölçek ve Koordinat Hesaplaması (%50'ye kadar küçültme destekli!)
@@ -1165,7 +1168,7 @@ class SimulationEngine with ChangeNotifier {
     day = (m['day'] as num?)?.toInt() ?? 1;
     cash = (m['cash'] as num?)?.toDouble() ?? cash;
     totalRevenue = (m['totalRevenue'] as num?)?.toDouble() ?? 0.0;
-    storeLevel = ((m['storeLevel'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    storeLevel = ((m['storeLevel'] as num?)?.toInt() ?? 1).clamp(1, maxStoreLevel);
     cashierCount = ((m['cashierCount'] as num?)?.toInt() ?? (m['hasAutoCashier'] == true ? 1 : 0)).clamp(0, 3).toInt();
     hasRestocker = m['hasRestocker'] == true;
     isRestockerHired = m['isRestockerHired'] == true;
