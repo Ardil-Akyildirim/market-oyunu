@@ -243,8 +243,10 @@ class FarmProducer {
   final Rect baseSolidBuildingRect;
   Rect rect;
   Rect solidBuildingRect;
-  final double gateMinX;
-  final double gateMaxX;
+  double gateMinX;
+  double gateMaxX;
+  final double baseGateMinX;
+  final double baseGateMaxX;
   final Offset toolStandPos;
   final FarmToolType requiredTool;
   final SimProductType primaryProduct;
@@ -281,6 +283,8 @@ class FarmProducer {
     this.isHovered = false,
     this.isToolStandHovered = false,
   })  : baseRect = rect,
+        baseGateMinX = gateMinX,
+        baseGateMaxX = gateMaxX,
         baseSolidBuildingRect = solidBuildingRect,
         rect = rect,
         solidBuildingRect = solidBuildingRect,
@@ -317,6 +321,14 @@ class FarmProducer {
     final double w = minW + (baseRect.width - minW) * t;
     final double h = minH + (baseRect.height - minH) * t;
     rect = Rect.fromLTWH(baseRect.center.dx - w / 2, baseRect.top, w, h);
+
+    // Keep the gate inside the (smaller) low-level fence, same width as the original gate
+    final double gateW = baseGateMaxX - baseGateMinX;
+    final double gateC = ((baseGateMinX + baseGateMaxX) / 2)
+        .clamp(rect.left + gateW / 2 + 24, rect.right - gateW / 2 - 24)
+        .toDouble();
+    gateMinX = gateC - gateW / 2;
+    gateMaxX = gateC + gateW / 2;
 
     // Keep solidBuildingRect (windmill on left, coop on right) neatly inside rect
     if (baseSolidBuildingRect.isEmpty) {
@@ -764,7 +776,7 @@ class CourierOrder {
 
 // Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali)
 class RestockerWorker {
-  static const int maxCarryTypes = 3;
+  static const int maxCarryTypes = 1; // one item type at a time
 
   double x;
   double y;

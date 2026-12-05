@@ -14,6 +14,25 @@ class ScoreEntry {
   const ScoreEntry(this.uid, this.nickname, this.score, this.day, this.won);
 }
 
+/// Personal statistics of the signed-in player (stored in their score document).
+class PlayerStats {
+  final int bestScore;
+  final int bestScoreDay;
+  final bool bestScoreWon;
+  final int games;
+  final int wins;
+  final int fastestWin; // day count of the quickest win, 0 = no win yet
+  final int longestRun; // furthest day reached
+  const PlayerStats(
+      {this.bestScore = 0,
+      this.bestScoreDay = 0,
+      this.bestScoreWon = false,
+      this.games = 0,
+      this.wins = 0,
+      this.fastestWin = 0,
+      this.longestRun = 0});
+}
+
 class OnlineException implements Exception {
   final String message;
   OnlineException(this.message);
@@ -197,39 +216,96 @@ class OnlineService extends ChangeNotifier {
   }
 
   /// Score used for the table: a win beats any loss, faster wins and more cash score higher.
-  static int computeScore({required bool won, required int day, required double cash, required double revenue}) {
+  static int computeScore({required bool won, required int day, required double cash, required double revenue, int knockouts = 0}) {
     final c = cash < 0 ? 0 : cash;
     if (won) {
-      return (100000 - day * 2500 + c).round().clamp(1, 1 << 30).toInt();
+      return (100000 - day * 2500 + c - knockouts * 1500).round().clamp(1, 1 << 30).toInt();
     }
-    return (day * 200 + revenue * 0.1).round().clamp(0, 49999).toInt();
+    return (day * 200 + revenue * 0.1 - knockouts * 40).round().clamp(0, 49999).toInt();
   }
 
   String get _docs =>
       'https://firestore.googleapis.com/v1/projects/${FirebaseConfig.projectId}/databases/(default)/documents';
 
-  /// Saves the score only if it beats the player's previous best. Returns true if saved.
+  static int _i(Map f, String k) => int.tryParse('${f[k]?['integerValue'] ?? 0}') ?? 0;
+
+  static PlayerStats _statsFrom(Map f) {
+    final best = _i(f, 'score');
+    final won = f['won']?['booleanValue'] == true;
+    final day = _i(f, 'day');
+    final games = _i(f, 'games');
+    final wins = _i(f, 'wins');
+    final fastest = _i(f, 'fastestWin');
+    final maxDay = _i(f, 'maxDay');
+    return PlayerStats(
+      bestScore: best,
+      bestScoreDay: day,
+      bestScoreWon: won,
+      // documents saved before the stats existed only know about the best run
+      games: games > 0 ? games : (best > 0 ? 1 : 0),
+      wins: games > 0 ? wins : (won ? 1 : 0),
+      fastestWin: games > 0 ? fastest : (won ? day : 0),
+      longestRun: maxDay > 0 ? maxDay : day,
+    );
+  }
+
+  /// The signed-in player's own statistics (null when offline / no games yet).
+  Future<PlayerStats?> fetchMyStats() async {
+    final tok = await _token();
+    if (tok == null || uid == null) return null;
+    try {
+      final res = await http
+          .get(Uri.parse('$_docs/scores/$uid'), headers: {'Authorization': 'Bearer $tok'})
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode == 404) return const PlayerStats();
+      if (res.statusCode != 200) return null;
+      return _statsFrom((jsonDecode(res.body)['fields'] as Map?) ?? {});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Saves the run: the best score only changes when it is beaten, the player stats
+  /// (games, wins, fastest win, furthest day) are updated every run. Returns true if saved.
   Future<bool> submitScore({required int score, required int day, required bool won}) async {
     final tok = await _token();
     if (tok == null || uid == null) return false;
     try {
       final url = '$_docs/scores/$uid';
-      final get = await http.get(Uri.parse(url), headers: {'Authorization': 'Bearer $tok'}).timeout(const Duration(seconds: 12));
+      final headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer $tok'};
+      final get = await http.get(Uri.parse(url), headers: headers).timeout(const Duration(seconds: 12));
+      var old = const PlayerStats();
       if (get.statusCode == 200) {
-        final old = int.tryParse(((jsonDecode(get.body)['fields']?['score']?['integerValue']) ?? '0').toString()) ?? 0;
-        if (old >= score) return false;
+        old = _statsFrom((jsonDecode(get.body)['fields'] as Map?) ?? {});
       }
-      final body = jsonEncode({
-        'fields': {
-          'nickname': {'stringValue': nickname ?? 'Player'},
-          'score': {'integerValue': '$score'},
-          'day': {'integerValue': '$day'},
-          'won': {'booleanValue': won},
-        }
-      });
-      final res = await http
-          .patch(Uri.parse(url), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $tok'}, body: body)
+      final beats = score > old.bestScore;
+      final bScore = beats ? score : old.bestScore;
+      final bDay = beats ? day : old.bestScoreDay;
+      final bWon = beats ? won : old.bestScoreWon;
+      final fastest = won ? (old.fastestWin > 0 ? (day < old.fastestWin ? day : old.fastestWin) : day) : old.fastestWin;
+      final base = <String, dynamic>{
+        'nickname': {'stringValue': nickname ?? 'Player'},
+        'score': {'integerValue': '$bScore'},
+        'day': {'integerValue': '$bDay'},
+        'won': {'booleanValue': bWon},
+      };
+      final full = <String, dynamic>{
+        ...base,
+        'games': {'integerValue': '${old.games + 1}'},
+        'wins': {'integerValue': '${old.wins + (won ? 1 : 0)}'},
+        'fastestWin': {'integerValue': '$fastest'},
+        'maxDay': {'integerValue': '${day > old.longestRun ? day : old.longestRun}'},
+      };
+      var res = await http
+          .patch(Uri.parse(url), headers: headers, body: jsonEncode({'fields': full}))
           .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) {
+        // Old security rules only allow the four basic fields: save just the best score then.
+        if (!beats) return false;
+        res = await http
+            .patch(Uri.parse(url), headers: headers, body: jsonEncode({'fields': base}))
+            .timeout(const Duration(seconds: 12));
+      }
       return res.statusCode == 200;
     } catch (_) {
       return false;

@@ -363,8 +363,11 @@ class PixelPainter extends CustomPainter {
     for (final cu in engine.customers) {
       checkActor(cu.x, cu.y);
     }
-    if (engine.hasRestocker && engine.isRestockerHired && !engine.restockerAtHome) {
+    if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
       checkActor(engine.restocker.x, engine.restocker.y);
+    }
+    if (engine.hasRestocker && engine.restocker2Working && !engine.restocker2AtHome) {
+      checkActor(engine.restocker2.x, engine.restocker2.y);
     }
     for (final t in engine.thieves) {
       checkActor(t.x, t.y);
@@ -444,7 +447,6 @@ class PixelPainter extends CustomPainter {
       } else if (farm.zoneType == FarmZoneType.coop) {
         _drawChickenFarm(c, farm);
       }
-      _drawToolStand(c, farm);
     }
   }
 
@@ -550,56 +552,13 @@ class PixelPainter extends CustomPainter {
     }
 
     // Gate pillars
-    for (final gx in [gateMinX, gateMaxX]) {
+    for (final gx0 in [gateMinX, gateMaxX]) {
+      final gx = _snap(gx0);
       _wr(c, Rect.fromCenter(center: Offset(gx, r.top), width: 15, height: 18), Pal.outline);
       _wr(c, Rect.fromCenter(center: Offset(gx, r.top), width: 9, height: 12), const Color(0xFFD9A441));
     }
   }
 
-  void _drawToolStand(Canvas c, FarmProducer farm) {
-    final pos = farm.toolStandPos;
-    final x = _snap(pos.dx - 30);
-    final y = _snap(pos.dy - 14);
-    final isEquipped = engine.playerTool == farm.requiredTool;
-
-    // Shadow & wooden table
-    _r(c, x, y, 1, 9, 20, 3, Pal.shadow);
-    _r(c, x, y, -1, -1, 22, 11, Pal.outline);
-    _r(c, x, y, 0, 0, 20, 9, Pal.wood);
-    _r(c, x, y, 0, 0, 20, 2, Pal.woodLight);
-    _r(c, x, y, 0, 7, 20, 2, Pal.woodDark);
-
-    // Tool icon(s) resting on the stand
-    if (farm.requiredTool == FarmToolType.milkBucket) {
-      _drawPixelMilkBucket(c, pos.dx - 11, pos.dy - 4, hasMilk: false);
-      _drawPixelMilkBucket(c, pos.dx + 11, pos.dy - 4, hasMilk: true);
-    } else if (farm.requiredTool == FarmToolType.scythe) {
-      _drawPixelHoeIcon(c, pos.dx - 8, pos.dy - 2);
-      _drawPixelHoeIcon(c, pos.dx + 10, pos.dy - 2);
-    } else {
-      _drawPixelEggBucket(c, pos.dx - 11, pos.dy - 4, hasEggs: false);
-      _drawPixelEggBucket(c, pos.dx + 11, pos.dy - 4, hasEggs: true);
-    }
-
-    if (farm.isToolStandHovered || isEquipped) {
-      _p.color = isEquipped ? const Color(0xFF4ADE80) : const Color(0xFFFDE68A);
-      _p.style = PaintingStyle.stroke;
-      _p.strokeWidth = kPx;
-      c.drawRect(Rect.fromLTWH(x - 2 * kPx, y - 2 * kPx, 24 * kPx, 13 * kPx), _p);
-      _p.style = PaintingStyle.fill;
-    }
-
-    final label = isEquipped ? 'Equipped: ${farm.requiredTool.name}' : 'Take ${farm.requiredTool.name}';
-    _text(
-      c,
-      label,
-      pos.dx,
-      pos.dy - 28,
-      size: 11,
-      color: isEquipped ? const Color(0xFF7CFC9A) : const Color(0xFFFDE68A),
-      plate: true,
-    );
-  }
 
   void _drawCowFarm(Canvas c, FarmProducer farm) {
     final r = farm.rect;
@@ -818,7 +777,9 @@ class PixelPainter extends CustomPainter {
       // Coop ramp on the left wall
       _r(c, cx, cy, -10, gh ~/ 2 - 4, 10, 8, Pal.outline);
       _r(c, cx, cy, -9, gh ~/ 2 - 3, 9, 6, Pal.woodLight);
-      _r(c, cx, cy, 0, gh ~/ 2 - 5, 4, 9, const Color(0xFF1A1411));
+      // doorway aligned exactly with the ramp (was 1px taller than the ramp)
+      _r(c, cx, cy, 0, gh ~/ 2 - 4, 5, 8, Pal.outline);
+      _r(c, cx, cy, 0, gh ~/ 2 - 3, 4, 6, const Color(0xFF1A1411));
     }
 
     // 4 Nests & Chickens
@@ -958,8 +919,11 @@ class PixelPainter extends CustomPainter {
         });
       }
     }
-    if (engine.hasRestocker && engine.isRestockerHired && !engine.restockerAtHome) {
-      add(engine.restocker.y, () => _drawRestocker(c));
+    if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
+      add(engine.restocker.y, () => _drawRestocker(c, engine.restocker));
+    }
+    if (engine.hasRestocker && engine.restocker2Working && !engine.restocker2AtHome) {
+      add(engine.restocker2.y, () => _drawRestocker(c, engine.restocker2));
     }
     for (final cu in engine.customers) {
       add(cu.y, () => _drawCustomer(c, cu));
@@ -967,15 +931,21 @@ class PixelPainter extends CustomPainter {
     for (final t in engine.thieves) {
       add(t.y, () => _drawThief(c, t));
     }
-    if (engine.rules.crateVisible) {
-      final cp = engine.rules.crateSpot;
-      add(cp.dy, () => _drawCrate(c, cp));
+    for (int ci = 0; ci < 2; ci++) {
+      if (engine.rules.crateVisibleAt(ci)) {
+        final cp = engine.rules.crateSpotAt(ci);
+        final idx = ci;
+        add(cp.dy, () => _drawCrate(c, cp, idx));
+      }
     }
     for (final f in kFurniture) {
       if (engine.rules.furniture.contains(f.id)) add(_furnitureY(f) - 2, () => _drawFurniture(c, f));
     }
-    if (engine.rules.farmerVisible) {
-      final h = engine.rules.farmer;
+    for (final fv in [
+      if (engine.rules.farmerVisible) engine.rules.farmer,
+      if (engine.rules.farmer2Visible) engine.rules.farmer2,
+    ]) {
+      final h = fv;
       add(h.y, () {
         _drawPerson(c, h.x, h.y,
             facing: h.facing,
@@ -988,17 +958,24 @@ class PixelPainter extends CustomPainter {
         if (h.carryCount > 0) _r(c, _snap(h.x), _snap(h.y), -3, -12, 6, 5, const Color(0xFF9C7A3A));
       });
     }
-    if (engine.rules.guardVisible) {
-      final h = engine.rules.guard;
+    for (final gv in [
+      if (engine.rules.guardVisible) engine.rules.guard,
+      if (engine.rules.guard2Visible) engine.rules.guard2,
+    ]) {
+      final h = gv;
       add(h.y, () {
         _drawPerson(c, h.x, h.y,
             facing: h.facing,
             phase: h.moving ? sin(h.walk) : 0.0,
-            shirt: const Color(0xFF2F4F9E),
+            shirt: h.down > 0 || (h.hurt > 0 && (h.hurt * 10).floor() % 2 == 0)
+                ? const Color(0xFFE23B3B)
+                : const Color(0xFF2F4F9E),
             pants: const Color(0xFF1E2430),
             hair: const Color(0xFF14100E),
             hat: const Color(0xFF1A2A5A));
-        _text(c, 'GUARD', h.x, h.y - 31 * kPx, size: 12, color: const Color(0xFF9AB8FF), plate: true);
+        _text(c, h.down > 0 ? 'KO!' : (engine.isNight ? 'GUARD ${h.hp}/${GameRules.guardMaxHp}' : 'GUARD'),
+            h.x, h.y - 31 * kPx, size: 12,
+            color: h.down > 0 ? const Color(0xFFFF6B5A) : const Color(0xFF9AB8FF), plate: true);
         if (h.hit > 1.3) _r(c, _snap(h.x), _snap(h.y), 4, -6, 8, 2, const Color(0xFFF2CF4A));
       });
     }
@@ -1709,18 +1686,6 @@ class PixelPainter extends CustomPainter {
     }
   }
 
-  void _drawPixelHoeIcon(Canvas c, double wx, double wy) {
-    final x = _snap(wx);
-    final y = _snap(wy);
-    // Angled wooden handle + steel hoe head
-    for (int i = -3; i <= 3; i++) {
-      _r(c, x, y, i - 1, -i, 2, 2, Pal.outline);
-      _r(c, x, y, i, -i, 1, 1, const Color(0xFF9B6A32));
-    }
-    _r(c, x, y, 2, -4, 5, 5, Pal.outline);
-    _r(c, x, y, 3, -3, 3, 3, const Color(0xFFCFD8DC));
-    _r(c, x, y, 4, -1, 2, 1, Colors.white);
-  }
 
   void _drawStick(Canvas c, double px, double py) {
     final swinging = engine.stickSwingTimer > 0;
@@ -1958,7 +1923,7 @@ class PixelPainter extends CustomPainter {
 
   double _furnitureY(FurnitureDef f) => _slots[f.slot % _slots.length].dy;
 
-  void _drawCrate(Canvas c, Offset p) {
+  void _drawCrate(Canvas c, Offset p, int idx) {
     final x = _snap(p.dx - 24), y = _snap(p.dy);
     _r(c, x, y, 0, 1, 18, 3, Pal.shadow);
     _r(c, x, y, 0, -10, 16, 11, Pal.outline);
@@ -1967,7 +1932,7 @@ class PixelPainter extends CustomPainter {
     _r(c, x, y, 1, -5, 14, 1, Pal.woodDark);
     _r(c, x, y, 3, -9, 1, 9, Pal.woodDark);
     _r(c, x, y, 12, -9, 1, 9, Pal.woodDark);
-    final n = engine.rules.crateTotal;
+    final n = engine.rules.crateTotalAt(idx);
     _text(c, n > 0 ? 'CRATE x$n' : 'CRATE', p.dx, p.dy - 15 * kPx, size: 12,
         color: n > 0 ? const Color(0xFFFFE08A) : const Color(0xFFB0A890), plate: true);
   }
@@ -2163,8 +2128,7 @@ class PixelPainter extends CustomPainter {
     }
   }
 
-  void _drawRestocker(Canvas c) {
-    final w = engine.restocker;
+  void _drawRestocker(Canvas c, RestockerWorker w) {
     final phase = sin(w.walkTimer);
     _drawPerson(c, w.x, w.y,
         facing: 0,

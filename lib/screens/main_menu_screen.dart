@@ -27,17 +27,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
     _anim = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
     SettingsService.instance.load();
     OnlineService.instance.load();
+    OnlineService.instance.addListener(_onOnline);
     _refreshSave();
     AudioService.instance.playMusic('menu');
   }
 
   @override
   void dispose() {
+    OnlineService.instance.removeListener(_onOnline);
     _anim.dispose();
     super.dispose();
   }
 
   Map<String, dynamic>? _save;
+
+  void _onOnline() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _refreshSave() async {
     final s = await SaveService.load();
@@ -112,24 +118,34 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
         content: const SingleChildScrollView(
           child: Text(
             '{sun} DAY\n'
-            '• Customers walk in, pick items and queue at a register. Stand at the register (or use Cashier View) and scan their items, then take the payment.\n'
-            '• {computer} Computer: order wholesale boxes. The truck drops them at the back door.\n'
-            '• Boxes on the floor: press ACT next to one to pick it up, walk to a matching shelf and keep pressing ACT to stack the items. DROP puts what you hold on the floor.\n'
-            '• Shelves: with empty hands, ACT takes one item from a shelf you are standing at.\n'
+            '• Customers walk in, pick items and queue at a register. Walk to the register (or tap it) to open the cashier mini-game: scan their items, then take the payment.\n'
+            '• The first 10 days are gentle; after day 10 customers arrive faster and the town gets harder.\n'
+            '• {computer} Computer: order wholesale boxes. The truck drives along the front street and drops them on the sidewalk out front.\n'
+            '• You carry ONE kind of item at a time (up to 4). Press ACT next to a box to pick it up, walk to a matching shelf and keep pressing ACT to stack the items. DROP puts what you hold on the floor.\n'
+            '• Shelves: with empty hands, ACT takes one item from a shelf you are standing at. Shelf upgrades are in Manager > Store.\n'
+            '• Farms: buy a farm, then just walk inside. You pick up its tool automatically and harvest by standing at the ready spots. Expand a farm in Manager > Store.\n'
             '• {bike} Courier: when a courier order appears, bring the items to the packing desk, tape the package and hand it to the courier before time runs out.\n'
-            '• {case} Manager: upgrade the store, hire a cashier and a stocker. Staff are paid every dawn.\n'
+            '• {case} Manager: upgrade the store, hire staff, buy upgrades and furniture. Staff are paid every dawn.\n'
             '• The ACT button turns green when something is within reach.\n\n'
+            'STAFF\n'
+            '• One cashier per register. The Stocker moves boxes onto shelves, one kind of item per trip (4 items).\n'
+            '• The Farmer visits every farm in turn, harvests one kind per trip (4 items) and fills the crate at the back door; you and the stocker empty it.\n'
+            '• The Night Guard fights thieves. The Courier Service (Staff tab, store level 4 and day 8) brings big package orders.\n'
+            '• The store can reach level 5. At level 5 the end-game upgrades let you hire a Second Stocker, a Second Farmer and a Second Night Guard.\n'
+            '• After day 10 staff may randomly take a day off (at most 2 at once, often nobody). They are not paid that day.\n\n'
             'GOAL\n'
             '• The Mega Mart will demolish your store after day 20. Open Manager > Mega Mart and pay for the Land Deed (installments are fine) to win.\n'
             '• Reputation (star) makes the deed cheaper and brings customers. Happy customers, bosses beaten and furniture raise it; angry customers and escaped thieves lower it.\n'
-            '• You lose if the deadline passes, if you go bankrupt, or if your reputation hits zero.\n'
-            '• Random events change days and nights. Every 5th night a BOSS attacks.\n'
-            '• Manager has Staff, Upgrades and a Furniture shop. One cashier per register; a Farmer harvests your farms, a Night Guard fights thieves, a Courier Rider delivers orders.\n'
-            '• Farms and the courier service are bought separately. The more you upgrade, the more attention you attract.\n\n'
+            '• You lose if the deadline passes, if your reputation hits zero, or if you start a new day with less than \$0.\n'
+            '• Random events change days and nights. Every 5th night a BOSS attacks. On UFO Night the aliens steal one farm: it gives nothing until the next night.\n\n'
             '{moon} NIGHT\n'
-            '• Thieves sneak in from the front or the back and steal from your shelves.\n'
+            '• Thieves and creatures sneak in from the front or the back. Each creature has its own taste (a raccoon loves eggs, a ghost drains milk).\n'
             '• Walk up to them and use SWING (or F) to hit them. The stick only works at night.\n'
+            '• Creatures fight back! You have a health bar. At 0 you are knocked out for a few seconds: you drop what you hold, cannot swing, and lose reputation and score. Health refills every morning.\n'
+            '• Upgrades: Padded Vest (more health), Herbal Tea Kettle (slow healing), Riot Shield (blocks hits).\n'
             '• Driven-off thieves drop their loot and pay you a bounty.\n\n'
+            'ONLINE\n'
+            '• Use LOG IN / SIGN UP in the main menu to save your stats, and the LEADERBOARD to compare scores.\n\n'
             'CONTROLS\n'
             '• Phone: D-pad (left) to move, ACT (right) to interact, DROP to put things down, SWING at night.\n'
             '• Keyboard: WASD / arrows, E / Space to interact, F to swing the stick.\n'
@@ -138,13 +154,6 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _play(replayTutorial: true);
-            },
-            child: const Text('Replay tutorial'),
-          ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Close'),
@@ -251,6 +260,11 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
                     _menuButton('HOW TO PLAY', _showHowToPlay),
                     const SizedBox(height: 10),
                     _menuButton('LEADERBOARD', () => showDialog(context: context, builder: (_) => const LeaderboardDialog())),
+                    const SizedBox(height: 10),
+                    _menuButton(
+                        OnlineService.instance.signedIn ? 'ACCOUNT' : 'LOG IN / SIGN UP',
+                        () => showDialog(
+                            context: context, builder: (_) => const LeaderboardDialog(accountOnly: true))),
                     const SizedBox(height: 10),
                     _menuButton('SETTINGS', () => showDialog(context: context, builder: (_) => const SettingsDialog())),
                     const SizedBox(height: 10),

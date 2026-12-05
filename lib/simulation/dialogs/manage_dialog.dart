@@ -125,10 +125,16 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
             ? 'Level 2: bigger store, 2nd register, Stocker, more upgrades.'
             : (engine.storeLevel == 2
                 ? 'Level 3: even bigger, 3rd register, and the Cashier can be hired.'
-                : 'More customers at once and more income.'),
+                : (engine.storeLevel == 3
+                    ? 'Level 4: Riot Shield, Salt Lines and the Courier Service unlock.'
+                    : (engine.storeLevel == 4
+                        ? 'Level 5 (max): the end-game upgrades unlock: Second Stocker, Second Farmer, Second Night Guard.'
+                        : 'Maximum level reached. Your store is as big as it gets.'))),
         color: Colors.orange.shade50,
         border: Colors.orange.shade300,
-        action: _btn('Level Up (${_m(upgradeCost)})', engine.cash >= upgradeCost
+        action: engine.storeAtMax
+            ? _tag('MAX LEVEL {check}', Colors.green.shade100, Colors.green.shade900)
+            : _btn('Level Up (${_m(upgradeCost)})', engine.cash >= upgradeCost
             ? () {
                 engine.cash -= upgradeCost;
                 engine.storeLevel++;
@@ -286,9 +292,23 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
           ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
           : (hired
               ? (hiredExtra ?? _tag('Working {check}', Colors.green.shade100, Colors.green.shade900))
-              : _btn('Hire (${_m(cost)})', engine.cash >= cost ? onHire : null, color: Colors.blueGrey.shade700)),
+              : _btn('Hire (${_m(cost)})', engine.cash >= cost
+                  ? () {
+                      engine.cash -= cost;
+                      onHire();
+                    }
+                  : null, color: Colors.blueGrey.shade700)),
     );
   }
+
+  Widget _dutyToggle(bool value, void Function(bool) set) => SizedBox(
+        width: 130,
+        child: PixelToggle(
+          label: 'On duty',
+          value: value,
+          onChanged: (v) => setState(() => set(v)),
+        ),
+      );
 
   List<Widget> _staffTab() {
     final stockerOk = engine.storeLevel >= GameRules.stockerMinLevel;
@@ -306,51 +326,37 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       _card(
         icon: '{face}',
         title: 'Cashiers ($n/3)',
-        badge: 'Level ${GameRules.cashierMinLevel}',
         desc: engine.storeLevel < GameRules.cashierMinLevel
             ? '{lock} Reach store level ${GameRules.cashierMinLevel}. One cashier per register, ${_m(SimulationEngine.wageCashier)}/day each.'
-            : 'One cashier per register: each rings up the first customer in their own queue. ${_m(SimulationEngine.wageCashier)}/day each.',
-        color: Colors.purple.shade50,
-        border: Colors.purple.shade200,
+            : (n < 3 && !nextCashierOk
+                ? '{lock} Open register ${n + 1} first (level up the store). One cashier per register, ${_m(SimulationEngine.wageCashier)}/day each.'
+                : 'One cashier per register: each rings up the first customer in their own queue. ${_m(SimulationEngine.wageCashier)}/day each.'),
+        color: (n < 3 && !nextCashierOk) ? Colors.grey.shade100 : const Color(0xFFE8F4FF),
+        border: (n < 3 && !nextCashierOk) ? Colors.grey.shade300 : Colors.blueGrey.shade300,
         action: n >= 3
             ? _tag('All registers staffed {check}', Colors.green.shade100, Colors.green.shade900)
             : (!nextCashierOk
-                ? _tag(engine.storeLevel < GameRules.cashierMinLevel ? '{lock} Level ${GameRules.cashierMinLevel}' : '{lock} Open register ${n + 1} first', Colors.grey.shade300, Colors.black87)
+                ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
                 : _btn('Hire cashier for register ${n + 1} (${_m(cashierCost)})', engine.cash >= cashierCost
                     ? () {
                         engine.cash -= cashierCost;
                         engine.cashierCount++;
                         engine.spawnParticle(engine.checkoutCounters[n].center.dx, engine.checkoutCounters[n].top - 20, '{face} Cashier ${n + 1} started working!', Colors.greenAccent, size: 16);
                       }
-                    : null, color: Colors.purple.shade600)),
-      ),
-      _card(
-        icon: '{box}',
-        title: 'Carry Bag - Lv.${engine.playerCarryLevel}',
-        desc: 'Carry up to 3 different product types at once (${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}).',
-        color: Colors.amber.shade50,
-        border: Colors.amber.shade300,
-        action: engine.canUpgradePlayerCarry
-            ? _btn(
-                'Expand Lv.${engine.playerCarryLevel + 1} (${_m(engine.nextPlayerCarryUpgradeCost)})',
-                engine.cash >= engine.nextPlayerCarryUpgradeCost ? () => engine.upgradePlayerCarry() : null,
-                color: const Color(0xFFD97706),
-              )
-            : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
+                    : null, color: Colors.blueGrey.shade700)),
       ),
       _card(
         icon: '{hardhat}',
-        title: engine.isRestockerHired ? 'Stocker - Lv.${engine.restockerLevel}' : 'Stocker',
-        badge: 'Level ${GameRules.stockerMinLevel}',
+        title: 'Stocker',
         desc: !stockerOk
             ? '{lock} Reach store level ${GameRules.stockerMinLevel} to hire.'
             : (engine.isRestockerHired
-                ? 'Carries 3 types × ${engine.restockerCapPerType} (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
-                : 'Carries up to 3 product types (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
+                ? 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
+                : 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
         color: stockerOk ? Colors.cyan.shade50 : Colors.grey.shade100,
-        border: stockerOk ? Colors.cyan.shade200 : Colors.grey.shade300,
+        border: stockerOk ? Colors.blueGrey.shade300 : Colors.grey.shade300,
         action: !stockerOk
-            ? null
+            ? _tag('{lock} Locked', Colors.grey.shade300, Colors.black87)
             : (engine.isRestockerHired
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
@@ -363,14 +369,6 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                           onChanged: (v) => setState(() => engine.hasRestocker = v),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      engine.canUpgradeRestocker
-                          ? _btn(
-                              'Lv.${engine.restockerLevel + 1} (${_m(engine.nextRestockerUpgradeCost)})',
-                              engine.cash >= engine.nextRestockerUpgradeCost ? () => engine.upgradeRestocker() : null,
-                              color: const Color(0xFFD97706),
-                            )
-                          : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
                     ],
                   )
                 : _btn('Hire (${_m(GameRules.stockerHireCost)})', engine.cash >= GameRules.stockerHireCost
@@ -380,10 +378,10 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                         engine.hasRestocker = true;
                         engine.spawnParticle(engine.restocker.x, engine.restocker.y - 30, '{hardhat} Stocker started working!', Colors.cyanAccent, size: 16);
                       }
-                    : null, color: Colors.cyan.shade700)),
+                    : null, color: Colors.blueGrey.shade700)),
       ),
       _hireCard(
-        icon: '{hardhat}',
+        icon: '{hoe}',
         title: 'Farmer',
         desc: 'Harvests your farms and leaves the boxes at the back door; the stocker stacks them.',
         unlocked: engine.farmProducers.any((f) => f.isUnlocked) && engine.storeLevel >= 2,
@@ -392,6 +390,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         cost: GameRules.farmerCost,
         wageText: 'Wage ${_m(GameRules.farmerWage)}/day.',
         onHire: () => rules.farmerHired = true,
+        hiredExtra: _dutyToggle(rules.farmerEnabled, (v) => rules.farmerEnabled = v),
         tint: Colors.lightGreen.shade50,
       ),
       _hireCard(
@@ -404,17 +403,18 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
         cost: GameRules.guardCost,
         wageText: 'Wage ${_m(GameRules.guardWage)}/day.',
         onHire: () => rules.guardHired = true,
+        hiredExtra: _dutyToggle(rules.guardEnabled, (v) => rules.guardEnabled = v),
         tint: Colors.indigo.shade50,
       ),
       _hireCard(
         icon: '{bike}',
-        title: 'Courier Rider',
-        desc: 'Delivers courier orders from the shelf stock automatically (65% of the reward).',
-        unlocked: rules.courierService,
-        lockText: '{lock} Buy the Courier Service upgrade first.',
+        title: 'Courier Service',
+        desc: 'A courier bike visits every day with big package orders. Pack the items at the packing desk and hand the package to the courier yourself.',
+        unlocked: engine.day >= GameRules.courierMinDay && engine.storeLevel >= GameRules.courierMinStoreLevel,
+        lockText: '{lock} Needs store level ${GameRules.courierMinStoreLevel} and day ${GameRules.courierMinDay}.',
         hired: rules.riderHired,
         cost: GameRules.riderCost,
-        wageText: 'Wage ${_m(GameRules.riderWage)}/day.',
+        wageText: 'One-time fee, no wage.',
         onHire: () => rules.riderHired = true,
         tint: Colors.amber.shade50,
       ),
@@ -438,15 +438,15 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
     final maxed = u.id != 'ads' && l >= u.maxLevel;
     final needLevel = engine.storeLevel < u.minStoreLevel;
     final needDay = engine.day < u.minDay;
-    final needCashier = u.id == 'training' && !engine.hasAutoCashier;
+    final needHelper = rules.upgradeNeeds(u);
     String desc = maxed ? u.descs.last : u.descs[l];
     String? lockMsg;
     if (needLevel) {
       lockMsg = '{lock} Store level ${u.minStoreLevel} needed';
     } else if (needDay) {
       lockMsg = '{lock} Available from day ${u.minDay}';
-    } else if (needCashier) {
-      lockMsg = '{lock} Hire the cashier first';
+    } else if (needHelper != null) {
+      lockMsg = '{lock} $needHelper';
     }
     return _card(
       icon: '{star}',
@@ -537,7 +537,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       ),
       const SizedBox(height: 10),
       const Text(
-        'You can pay in installments at any time. You lose if the deadline passes, if you go too deep into debt, or if your reputation hits zero.',
+        'You can pay in installments at any time. You lose if the deadline passes, if your cash is below zero when a new day starts, or if your reputation hits zero.',
         style: TextStyle(fontSize: 12, color: Color(0xFF3B2F28)),
       ),
     ];

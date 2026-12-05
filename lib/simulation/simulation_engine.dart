@@ -12,6 +12,8 @@ class SimulationEngine with ChangeNotifier {
   double totalRevenue = 0.0;
   int day = 1;
   int storeLevel = 1;
+  static const int maxStoreLevel = 5;
+  bool get storeAtMax => storeLevel >= maxStoreLevel;
 
   /// Mağaza seviyesi arttıkça satışlardan, kurye siparişlerinden ve ödüllerden kazanılan para artar.
   /// Lv.1: x1.00, Lv.2: x1.25, Lv.3: x1.50, Lv.4: x1.75 ...
@@ -20,16 +22,19 @@ class SimulationEngine with ChangeNotifier {
 
   // Kasiyer ve Stokçu başlangıçta kapalıdır; market seviyesi arttıkça açılır ve işe alınır!
   int cashierCount = 0; // one cashier per register (max 3)
-  bool get hasAutoCashier => cashierCount > 0;
-  bool cashierFor(int i) => i < cashierCount && i < unlockedCheckoutCount;
+  /// Staff that take a random day off after day 10: 'cashier', 'stocker', 'farmer', 'guard'.
+  final Set<String> staffOnLeave = {};
+  bool get hasAutoCashier => cashierCount > 0 && !staffOnLeave.contains('cashier');
+  bool cashierFor(int i) => !staffOnLeave.contains('cashier') && i < cashierCount && i < unlockedCheckoutCount;
+  bool get restockerWorking => isRestockerHired && !staffOnLeave.contains('stocker');
   bool hasRestocker = false;
   bool isRestockerHired = false;
   static const int maxRestockerLevel = 3;
   int restockerLevel = 1;
 
   /// Taşıyıcının her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8.
-  int get restockerCapPerType => 2 + 2 * restockerLevel.clamp(1, maxRestockerLevel);
-  bool get canUpgradeRestocker => isRestockerHired && restockerLevel < maxRestockerLevel;
+  int get restockerCapPerType => 4; // fixed: one item type, 4 items
+  bool get canUpgradeRestocker => false; // stocker upgrades were removed
   double get nextRestockerUpgradeCost {
     switch (restockerLevel) {
       case 1:
@@ -80,6 +85,7 @@ class SimulationEngine with ChangeNotifier {
   int playerHp = 6;
   double hurtTimer = 0.0; // brief invulnerability + red flash
   double downTimer = 0.0; // knocked out
+  int knockouts = 0; // times knocked out this run (score penalty)
   double _regenTimer = 0.0;
   bool get playerDown => downTimer > 0;
   double playerY = 480;
@@ -114,9 +120,9 @@ class SimulationEngine with ChangeNotifier {
   static const int maxPlayerCarryLevel = 3;
   int playerCarryLevel = 1;
 
-  /// Oyuncunun her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (en fazla 3 farklı tür).
-  int get playerCarryCapPerType => 2 + 2 * playerCarryLevel.clamp(1, maxPlayerCarryLevel);
-  bool get canUpgradePlayerCarry => playerCarryLevel < maxPlayerCarryLevel;
+  /// Oyuncunun taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (tek seferde tek ürün türü).
+  int get playerCarryCapPerType => 4; // fixed: the carry bag upgrade was removed
+  bool get canUpgradePlayerCarry => false;
   double get nextPlayerCarryUpgradeCost {
     switch (playerCarryLevel) {
       case 1:
@@ -143,7 +149,7 @@ class SimulationEngine with ChangeNotifier {
     spawnParticle(
       playerX,
       playerY - 36,
-      '🎒 Carry Bag Lv.$playerCarryLevel ($c/$c/$c)!',
+      '🎒 Carry Bag Lv.$playerCarryLevel (carry $c)!',
       Colors.amberAccent,
       size: 16,
     );
@@ -163,7 +169,8 @@ class SimulationEngine with ChangeNotifier {
   bool canCarryMoreOf(SimProductType t) {
     final existing = carriedBoxFor(t);
     if (existing != null) return existing.currentCount < existing.maxCount;
-    return carriedBoxes.length < 3;
+    // One kind of item at a time (carrying several kinds was too buggy).
+    return carriedBoxes.isEmpty;
   }
 
   void removeCarriedBox(CarriedBox b) {
@@ -176,7 +183,6 @@ class SimulationEngine with ChangeNotifier {
   double playerActionAnimTimer = 0.0;
   FarmHarvestSpot? activeHarvestSpot;
   String? pendingAutoFarmId;
-  bool _pendingToolOnly = false;
 
   // 🧀 3D PEYNİR YAPMA MAKİNESİ (Tulum Peyniri reyonu açıldığında aktif olur; Sütü Peynire dönüştürür)
   final Rect cheeseMachineRect = const Rect.fromLTWH(185, 1040, 195, 92);
@@ -250,7 +256,8 @@ class SimulationEngine with ChangeNotifier {
   SimProductType? currentScanningProduct;
 
   // 👷 3D Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali - Seviye 3'te açılır)
-  final RestockerWorker restocker = RestockerWorker();
+  RestockerWorker restocker = RestockerWorker();
+  RestockerWorker restocker2 = RestockerWorker(x: 1240); // second stocker (end-game upgrade)
 
   // Raflar
   List<StoreShelf> shelves = [];
@@ -268,7 +275,7 @@ class SimulationEngine with ChangeNotifier {
   // Kamyon Animasyonu
   bool isTruckArriving = false;
   double truckX = -260;
-  double truckTargetX = 1000; // stops at the back door
+  double truckTargetX = 1000; // stops in front of the shop entrance (north street)
   List<SimProductType> incomingShipment = [];
 
   // Parçacıklar
@@ -295,7 +302,8 @@ class SimulationEngine with ChangeNotifier {
   double get nextLevelUpgradeCost {
     if (storeLevel == 1) return 500.0;
     if (storeLevel == 2) return 900.0;
-    return 1500.0;
+    if (storeLevel == 3) return 1500.0;
+    return 2600.0;
   }
 
   // Kamera Ölçek ve Koordinat Hesaplaması (%50'ye kadar küçültme destekli!)
@@ -470,7 +478,7 @@ class SimulationEngine with ChangeNotifier {
         rect: const Rect.fromLTWH(1420, 1160, 440, 290),
         solidBuildingRect: const Rect.fromLTWH(1700, 1205, 140, 205),
         gateMinX: 1500,
-        gateMaxX: 1605,
+        gateMaxX: 1610,
         toolStandPos: const Offset(1455, 1126),
         requiredTool: FarmToolType.eggBucket,
         primaryProduct: SimProductType.egg,
@@ -540,7 +548,7 @@ class SimulationEngine with ChangeNotifier {
         rect: const Rect.fromLTWH(1420, 1555, 440, 265),
         solidBuildingRect: Rect.zero,
         gateMinX: 1500,
-        gateMaxX: 1605,
+        gateMaxX: 1610,
         toolStandPos: const Offset(1455, 1522),
         requiredTool: FarmToolType.scythe,
         primaryProduct: SimProductType.apple,
@@ -722,6 +730,9 @@ class SimulationEngine with ChangeNotifier {
     if (shelfGuardRect.contains(Offset(restocker.x, restocker.y))) {
       restocker.y = shelf.rect.bottom + 26;
     }
+    if (shelfGuardRect.contains(Offset(restocker2.x, restocker2.y))) {
+      restocker2.y = shelf.rect.bottom + 26;
+    }
     for (final c in customers) {
       if (shelfGuardRect.contains(Offset(c.x, c.y))) {
         c.y = shelf.rect.bottom + 28;
@@ -827,7 +838,6 @@ class SimulationEngine with ChangeNotifier {
   void setTargetMove(double wx, double wy, {bool clearPendingFarm = true}) {
     if (clearPendingFarm) {
       pendingAutoFarmId = null;
-      _pendingToolOnly = false;
       pendingDeliverMilkToCheese = false;
       pendingPackForCourier = false;
       pendingDeliverToCourier = false;
@@ -868,7 +878,6 @@ class SimulationEngine with ChangeNotifier {
       targetMoveX = null;
       targetMoveY = null;
       pendingAutoFarmId = null;
-      _pendingToolOnly = false;
       pendingDeliverMilkToCheese = false;
       pendingPackForCourier = false;
       pendingDeliverToCourier = false;
@@ -937,6 +946,21 @@ class SimulationEngine with ChangeNotifier {
   }
   double _closingTimer = 0.0;
   bool restockerAtHome = false;
+  bool restocker2AtHome = false;
+  int _stockerIdx = 0; // which stocker the shared logic is running for (0 = right side, 1 = left side)
+  final List<String?> _stockerClaim = [null, null]; // the delivery box each stocker is heading to
+  int crateDialogIndex = 0;
+  bool get restocker2Working => restockerWorking && rules.lvl('stocker2') > 0;
+
+  void _swapRestockers() {
+    final w = restocker;
+    restocker = restocker2;
+    restocker2 = w;
+    final h = restockerAtHome;
+    restockerAtHome = restocker2AtHome;
+    restocker2AtHome = h;
+    _stockerIdx = 1 - _stockerIdx;
+  }
   bool get staffOnDuty => !isNight;
 
   /// 0.0 = full daylight, 1.0 = deep night (used by the painter overlay & HUD).
@@ -1000,7 +1024,7 @@ class SimulationEngine with ChangeNotifier {
     nightThievesRepelled = 0;
     nightStolenValue = 0.0;
     nightBounty = 0.0;
-    nightThievesPlanned = min(3 + day, 10); // thieves show up about as often as customers
+    nightThievesPlanned = day <= 10 ? min(3 + day, 10) : 9; // thieves show up about as often as customers
     thiefSpawnTimer = 3.0;
     rules.onNightStart();
     spawnParticle(playerX, playerY - 40, '🌙 Night falls! Guard the shelves!', Colors.lightBlueAccent, size: 18);
@@ -1008,7 +1032,7 @@ class SimulationEngine with ChangeNotifier {
 
   // ---- Difficulty -------------------------------------------------------
   /// 0 on day 1 (gentle start); from day 2 it jumps to 0.3 and climbs to 1.0 by day 10.
-  double get difficulty => day <= 1 ? 0.0 : (0.3 + 0.7 * ((day - 2) / 6.0)).clamp(0.0, 1.4).toDouble();
+  double get difficulty => day <= 1 ? 0.0 : (0.3 + 0.7 * ((day - 2) / 6.0)).clamp(0.0, 1.15).toDouble();
 
   /// Wholesale prices creep up as the days go by (up to +40%).
   double boxPrice(SimProductDef def) => (def.boxCost * (1.0 + 0.55 * difficulty) * rules.wholesaleMul).roundToDouble();
@@ -1023,21 +1047,42 @@ class SimulationEngine with ChangeNotifier {
   /// What the staff will cost at the next dawn (used by the Manager screen).
   double get dailyWages {
     double t = cashierCount * wageCashier;
-    if (hasRestocker && isRestockerHired) t += wageRestocker;
+    if (hasRestocker && isRestockerHired) t += wageRestocker;  // (preview of the daily wage bill)
     for (final w in rules.staffWages()) {
       t += w.value;
     }
     return t;
   }
 
+  /// After day 10 hired staff may randomly take the day off (at most 2 at once, often nobody).
+  void _rollStaffLeave() {
+    staffOnLeave.clear();
+    if (day <= 10) return;
+    final r = Random();
+    if (r.nextDouble() > 0.4) return;
+    final c = <String>[
+      if (cashierCount > 0) 'cashier',
+      if (hasRestocker && isRestockerHired) 'stocker',
+      if (rules.farmerHired && rules.farmerEnabled) 'farmer',
+      if (rules.guardHired && rules.guardEnabled) 'guard',
+    ]..shuffle(r);
+    if (c.isEmpty) return;
+    final n = min(c.length, r.nextDouble() < 0.6 ? 1 : 2);
+    staffOnLeave.addAll(c.take(n));
+  }
+
   void _payWages() {
     lastWageLines.clear();
     lastWageTotal = 0.0;
-    if (cashierCount > 0) {
+    if (cashierCount > 0 && !staffOnLeave.contains('cashier')) {
       lastWageLines.add('Cashiers x$cashierCount: \$${(cashierCount * wageCashier).toStringAsFixed(0)}');
       lastWageTotal += cashierCount * wageCashier;
     }
-    if (hasRestocker && isRestockerHired) {
+    if (hasRestocker && restocker2Working) {
+      lastWageLines.add('Stocker #2: \$${wageRestocker.toStringAsFixed(0)}');
+      lastWageTotal += wageRestocker;
+    }
+    if (hasRestocker && restockerWorking) {
       lastWageLines.add('Stocker: \$${wageRestocker.toStringAsFixed(0)}');
       lastWageTotal += wageRestocker;
     }
@@ -1110,7 +1155,7 @@ class SimulationEngine with ChangeNotifier {
     day = (m['day'] as num?)?.toInt() ?? 1;
     cash = (m['cash'] as num?)?.toDouble() ?? cash;
     totalRevenue = (m['totalRevenue'] as num?)?.toDouble() ?? 0.0;
-    storeLevel = ((m['storeLevel'] as num?)?.toInt() ?? 1).clamp(1, 99);
+    storeLevel = ((m['storeLevel'] as num?)?.toInt() ?? 1).clamp(1, maxStoreLevel);
     cashierCount = ((m['cashierCount'] as num?)?.toInt() ?? (m['hasAutoCashier'] == true ? 1 : 0)).clamp(0, 3).toInt();
     hasRestocker = m['hasRestocker'] == true;
     isRestockerHired = m['isRestockerHired'] == true;
@@ -1181,8 +1226,20 @@ class SimulationEngine with ChangeNotifier {
     day++;
     customerSpawnTimer = 2.5;
     dawnUnlocks = refreshShelfUnlocks();
+    _rollStaffLeave();
     _payWages();
     rules.onDawn();
+    if (staffOnLeave.isNotEmpty) {
+      const names = {
+        'cashier': 'Cashier',
+        'stocker': 'Stocker',
+        'farmer': 'Farmer',
+        'guard': 'Night guard',
+      };
+      final list = staffOnLeave.map((k) => names[k] ?? k).join(' & ');
+      rules.dawnNotes.add('🏖️ Day off: $list will not work today (and are not paid).');
+      showToast('🏖️ Day off today: $list', kind: 1, seconds: 5.0);
+    }
     playerHp = rules.maxHp;
     downTimer = 0;
     hurtTimer = 0;
@@ -1215,6 +1272,22 @@ class SimulationEngine with ChangeNotifier {
     } else {
       _regenTimer = 0;
     }
+  }
+
+  /// Pushes the player away step by step; stops in front of shelves, desks and walls (never inside them).
+  void knockPlayerBack(double ux, double uy, double dist) {
+    const double stepLen = 10.0;
+    double moved = 0;
+    while (moved < dist) {
+      final nx = (playerX + ux * stepLen).clamp(520.0, worldWidth - 520.0).toDouble();
+      final ny = (playerY + uy * stepLen).clamp(300.0, 940.0).toDouble();
+      if (!_canMoveTo(nx, ny)) break;
+      playerX = nx;
+      playerY = ny;
+      moved += stepLen;
+    }
+    velX = 0;
+    velY = 0;
   }
 
   /// Creatures and bosses (not plain thieves) try to hit the player when close.
@@ -1251,6 +1324,8 @@ class SimulationEngine with ChangeNotifier {
       if (playerHp <= 0) {
         playerHp = 0;
         downTimer = 4.5;
+        knockouts++;
+        rules.addRep(-2);
         carriedBox = null;
         playerTool = null;
         targetMoveX = null;
@@ -1275,6 +1350,7 @@ class SimulationEngine with ChangeNotifier {
     for (int i = thieves.length - 1; i >= 0; i--) {
       final t = thieves[i];
       if (t.isBoss) rules.updateBoss(t, dt);
+      rules.creatureVsGuards(t);
       _creatureAttack(t, dt);
       if (t.hitFlash > 0) t.hitFlash = (t.hitFlash - dt * 4.0).clamp(0.0, 1.0).toDouble();
 
@@ -1340,7 +1416,7 @@ class SimulationEngine with ChangeNotifier {
     t.bossType = bossKind;
     t.kind = isBoss ? (bossKind == 3 ? 1 : (bossKind == 2 ? 2 : 0)) : rules.thiefKind;
     t.fromBack = fromBack;
-    final target = _pickThiefTarget();
+    final target = _pickThiefTarget(t.kind);
     if (target == null) {
       t.state = ThiefState.fleeing;
     } else {
@@ -1355,7 +1431,7 @@ class SimulationEngine with ChangeNotifier {
     _thiefCounter++;
     final t = Thief(id: 'thief_$_thiefCounter', x: x, y: y, hp: hp, speed: 100.0 * rules.alarmSlow);
     t.kind = kind;
-    final target = _pickThiefTarget();
+    final target = _pickThiefTarget(kind);
     if (target == null) {
       t.state = ThiefState.fleeing;
     } else {
@@ -1365,9 +1441,40 @@ class SimulationEngine with ChangeNotifier {
     thieves.add(t);
   }
 
-  StoreShelf? _pickThiefTarget() {
+  /// What each kind of creature goes for (a ghost does not want eggs, a raccoon does).
+  /// kinds: 0 thief, 1 horror, 2 ghost, 3 cultist, 4 raccoon
+  static const Map<int, Set<SimProductType>> _creatureTaste = {
+    1: {SimProductType.cheese, SimProductType.bread, SimProductType.flour},
+    2: {SimProductType.milk, SimProductType.flour},
+    3: {SimProductType.tomato, SimProductType.pepper, SimProductType.apple},
+    4: {SimProductType.egg, SimProductType.bread, SimProductType.cheese, SimProductType.apple},
+  };
+
+  static String _stealVerb(int kind) {
+    switch (kind) {
+      case 1:
+        return '👹 devoured';
+      case 2:
+        return '👻 drained';
+      case 3:
+        return '🕯️ offered';
+      case 4:
+        return '🦝 snatched';
+      default:
+        return '🦹 stole';
+    }
+  }
+
+  StoreShelf? _pickThiefTarget([int kind = 0]) {
     final candidates = shelves.where((s) => s.isUnlocked && s.currentStock > 0).toList();
     if (candidates.isEmpty) return null;
+    final taste = _creatureTaste[kind];
+    if (taste != null) {
+      final liked = candidates.where((s) => taste.contains(s.assignedProduct)).toList();
+      if (liked.isNotEmpty && Random().nextDouble() < 0.8) {
+        return liked[Random().nextInt(liked.length)];
+      }
+    }
     return candidates[Random().nextInt(candidates.length)];
   }
 
@@ -1382,7 +1489,7 @@ class SimulationEngine with ChangeNotifier {
   void _thiefSneak(Thief t, double dt) {
     var shelf = _shelfById(t.targetShelfId);
     if (shelf == null || shelf.currentStock <= 0) {
-      shelf = _pickThiefTarget();
+      shelf = _pickThiefTarget(t.kind);
       if (shelf == null) {
         t.state = ThiefState.fleeing;
         return;
@@ -1414,7 +1521,7 @@ class SimulationEngine with ChangeNotifier {
         _sfx('steal');
         t.loot = shelf.assignedProduct;
         t.stealTimer = (t.isBoss ? 0.6 : (1.0 - 0.35 * difficulty) * rules.stealSlow);
-        spawnParticle(t.x, t.y - 26, '🦹 -1 ${productCatalog[shelf.assignedProduct]?.emoji ?? ''}', Colors.redAccent, size: 14);
+        spawnParticle(t.x, t.y - 26, '${_stealVerb(t.kind)} ${productCatalog[shelf.assignedProduct]?.emoji ?? ''}', Colors.redAccent, size: 14);
       } else {
         t.state = ThiefState.fleeing;
       }
@@ -1516,6 +1623,7 @@ class SimulationEngine with ChangeNotifier {
   void swingStick() {
     // The stick only comes out after dark
     if (!isNight) return;
+    if (playerDown) return; // knocked out: no swinging
     if (stickCooldown > 0) return;
     stickCooldown = 0.42;
     stickSwingTimer = 1.0;
@@ -1551,6 +1659,7 @@ class SimulationEngine with ChangeNotifier {
 
   /// Called when the player taps on a thief: swing if close, otherwise run at it.
   void attackThiefAt(Thief t) {
+    if (playerDown) return;
     final d = sqrt(pow(t.x - playerX, 2) + pow(t.y - playerY, 2)).toDouble();
     if (d <= 92) {
       swingStick();
@@ -1640,18 +1749,12 @@ class SimulationEngine with ChangeNotifier {
     _updateTruck(dt);
     _updateCourier(dt);
     _updateCourierPacking(dt);
-    if (hasRestocker && isRestockerHired) {
-      if (isNight) {
-        _restockerGoHome(dt);
-      } else {
-        if (restockerAtHome) {
-          restockerAtHome = false;
-          restocker.x = worldWidth / 2;
-          restocker.y = 70;
-          restocker.clearCarried();
-          restocker.equippedTool = null;
-        }
-        _updateRestocker(dt);
+    if (hasRestocker && restockerWorking) {
+      _restockerFrame(dt);
+      if (restocker2Working) {
+        _swapRestockers(); // run the very same logic for the second stocker
+        _restockerFrame(dt);
+        _swapRestockers();
       }
     }
     if (isStoreOpen && !isNight) {
@@ -1840,41 +1943,20 @@ class SimulationEngine with ChangeNotifier {
       spawnParticle(
         playerX,
         playerY - 35,
-        '⚠️ Carry slots full (max 3 types)! Stack on shelves first.',
+        '⚠️ Your hands are full (one item type at a time)! Stack on shelves first.',
         Colors.orangeAccent,
         size: 15,
       );
       return;
     }
 
-    // 1. Oyuncunun elinde bu alanın ekipmanı (Süt Kovası / Tırpan / Yumurta Kovası) yoksa önce standa gidip alsın!
-    if (playerTool != farm.requiredTool) {
-      final playerPos = Offset(playerX, playerY);
-      if ((playerPos - farm.toolStandPos).distance < 75) {
-        equipToolFromStand(farm);
-      } else {
-        final keepCheeseFlag = pendingDeliverMilkToCheese;
-        pendingAutoFarmId = farm.id;
-        _pendingToolOnly = false;
-        setTargetMove(farm.toolStandPos.dx, farm.toolStandPos.dy + 12, clearPendingFarm: false);
-        pendingDeliverMilkToCheese = keepCheeseFlag;
-        spawnParticle(
-          farm.toolStandPos.dx,
-          farm.toolStandPos.dy - 20,
-          '${farm.requiredTool.emoji} Picking Up ${farm.requiredTool.name} First...',
-          Colors.cyanAccent,
-          size: 14,
-        );
-        return;
-      }
-    }
-
     // 2. Elinde ekipman varsa doğrudan çiftliğin İÇİNE (ineğin / mahsulün / folluğun yanına) girsin!
     final keepCheeseFlag = pendingDeliverMilkToCheese;
     final spot = _findBestReadySpot(farm, preferredPos ?? Offset(playerX, playerY));
     if (spot != null) {
+      // The tool is picked up automatically (no stand needed).
+      if (playerTool != farm.requiredTool) equipToolFromStand(farm);
       pendingAutoFarmId = farm.id;
-      _pendingToolOnly = false;
       setTargetMove(spot.x, spot.y, clearPendingFarm: false);
       pendingDeliverMilkToCheese = keepCheeseFlag;
     } else {
@@ -1933,28 +2015,13 @@ class SimulationEngine with ChangeNotifier {
       }
     }
 
-    // 1. Eğer oyuncu otomatik olarak önce kova/tırpan standına yürüyorsa:
-    if (pendingAutoFarmId != null) {
-      final farm = farmProducers.firstWhere((f) => f.id == pendingAutoFarmId, orElse: () => farmProducers.first);
-
-      if (playerTool != farm.requiredTool && (playerPos - farm.toolStandPos).distance < 55) {
-        equipToolFromStand(farm);
-        if (_pendingToolOnly) {
-          pendingAutoFarmId = null;
-          _pendingToolOnly = false;
-          targetMoveX = null;
-          targetMoveY = null;
-          return;
+    // Entering a farm picks up its tool automatically.
+    if (playerTool == null) {
+      for (final f in farmProducers) {
+        if (f.isUnlocked && f.rect.contains(playerPos)) {
+          equipToolFromStand(f);
+          break;
         }
-        final keepCheese = pendingDeliverMilkToCheese;
-        final nextSpot = _findBestReadySpot(farm, playerPos);
-        if (nextSpot != null) {
-          setTargetMove(nextSpot.x, nextSpot.y, clearPendingFarm: false);
-        } else {
-          setTargetMove(farm.gateCenter.dx, farm.rect.top + 85, clearPendingFarm: false);
-          pendingAutoFarmId = null;
-        }
-        pendingDeliverMilkToCheese = keepCheese;
       }
     }
 
@@ -1965,7 +2032,7 @@ class SimulationEngine with ChangeNotifier {
         (f) =>
             f.isUnlocked &&
             f.requiredTool == playerTool &&
-            (f.rect.inflate(14).contains(playerPos) || (playerPos - f.toolStandPos).distance < 85),
+            f.rect.inflate(14).contains(playerPos),
       );
       final walkingIntoMatchingFarm = pendingAutoFarmId != null &&
           farmProducers.any((f) => f.id == pendingAutoFarmId && f.requiredTool == playerTool);
@@ -2103,28 +2170,6 @@ class SimulationEngine with ChangeNotifier {
       _warnedExcessAtDesk = false;
       courierState = CourierState.departing;
     }
-  }
-
-  /// A hired courier rider fulfils the waiting order from the shelf stock (65% of the reward).
-  bool courierRiderTry() {
-    final o = activeCourierOrder;
-    if (o == null || courierState != CourierState.waitingForOrder) return false;
-    final sh = shelfForProduct(o.productType);
-    if (sh == null || !sh.isUnlocked || sh.currentStock < o.requiredQty) return false;
-    sh.currentStock -= o.requiredQty;
-    final pay = (o.rewardAmount * 0.65).roundToDouble();
-    cash += pay;
-    totalRevenue += pay;
-    completedCourierOrders++;
-    _sfx('cash');
-    spawnParticle(courierStation.center.dx, courierStation.top - 25, 'Rider delivered the package! +\$${pay.toStringAsFixed(0)}', Colors.greenAccent, size: 17);
-    activeCourierOrder = null;
-    courierStagedCount = 0;
-    courierStagedProduct = null;
-    courierPackingProgress = 0.0;
-    _warnedExcessAtDesk = false;
-    courierState = CourierState.departing;
-    return true;
   }
 
   /// The night guard hits a thief (uses the normal hit code, from the guard's position).
@@ -2874,7 +2919,23 @@ class SimulationEngine with ChangeNotifier {
     if (restocker.y <= 40) restockerAtHome = true;
   }
 
+  void _restockerFrame(double dt) {
+    if (isNight) {
+      _restockerGoHome(dt);
+    } else {
+      if (restockerAtHome) {
+        restockerAtHome = false;
+        restocker.x = worldWidth / 2;
+        restocker.y = 70;
+        restocker.clearCarried();
+        restocker.equippedTool = null;
+      }
+      _updateRestocker(dt);
+    }
+  }
+
   void _updateRestocker(double dt) {
+    _stockerClaim[_stockerIdx] = null;
     const double workerSpeed = 165.0;
     final doorCenter = worldWidth / 2;
     final int capPerType = restockerCapPerType;
@@ -2895,15 +2956,16 @@ class SimulationEngine with ChangeNotifier {
         // 1) Yerdeki teslimat kolisi
         DeliveryBox? matchingBox;
         for (final b in deliveryBoxes) {
-          if (b.productType == wantedProd && b.currentCount > 0) {
+          if (b.productType == wantedProd && b.currentCount > 0 && _stockerClaim[1 - _stockerIdx] != b.id) {
             matchingBox = b;
             break;
           }
         }
         if (matchingBox != null) {
+          _stockerClaim[_stockerIdx] = matchingBox.id;
           restocker.equippedTool = null;
           _moveWorkerTowards(matchingBox.x, matchingBox.y, workerSpeed, dt);
-          restocker.statusText = '📦 Getting ${def.emoji} (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '📦 Getting ${def.emoji} (one at a time)';
           if ((restocker.x - matchingBox.x).abs() < 24 && (restocker.y - matchingBox.y).abs() < 24) {
             final take = min(capPerType, matchingBox.currentCount);
             restocker.carriedBoxes.add(
@@ -2918,13 +2980,14 @@ class SimulationEngine with ChangeNotifier {
         }
 
         // 2) Arka kapıdaki çiftlik kasası
-        if (rules.crateCount(wantedProd) > 0) {
+        final int crateIdx = rules.crateIdxFor(_stockerIdx, wantedProd);
+        if (crateIdx >= 0) {
           restocker.equippedTool = null;
-          final cp = rules.crateSpot;
+          final cp = rules.crateSpotAt(crateIdx);
           _moveWorkerTowards(cp.dx, cp.dy + 24, workerSpeed, dt);
-          restocker.statusText = '📦 Getting ${def.emoji} from Crate (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '📦 Getting ${def.emoji} from Crate (one at a time)';
           if ((restocker.x - cp.dx).abs() < 36 && (restocker.y - (cp.dy + 24)).abs() < 36) {
-            final n = rules.crateTake(wantedProd, capPerType);
+            final n = rules.crateTakeAt(crateIdx, wantedProd, capPerType);
             if (n > 0) {
               restocker.carriedBoxes.add(
                 CarriedBox(productType: wantedProd, currentCount: n, maxCount: capPerType),
@@ -2944,7 +3007,7 @@ class SimulationEngine with ChangeNotifier {
           final mx = cheeseMachineRect.center.dx;
           final my = cheeseMachineRect.bottom + 18;
           _moveWorkerTowards(mx, my, workerSpeed, dt);
-          restocker.statusText = '🧀 Taking Cheese (${restocker.carriedBoxes.length + 1}/3)';
+          restocker.statusText = '🧀 Taking Cheese (one at a time)';
           if ((restocker.x - mx).abs() < 26 && (restocker.y - my).abs() < 26) {
             cheeseMachineReadyBoxes--;
             restocker.carriedBoxes.add(
@@ -3061,7 +3124,7 @@ class SimulationEngine with ChangeNotifier {
         return;
       }
     }
-    _moveWorkerTowards(1160, 620, workerSpeed * 0.6, dt);
+    _moveWorkerTowards(_stockerIdx == 0 ? 1160 : 840, 620, workerSpeed * 0.6, dt); // each stocker waits on its own side
     restocker.statusText = needyShelves.isEmpty ? '👍 All Shelves Are Full' : '⏳ Waiting for a Delivery';
   }
 
@@ -3722,8 +3785,9 @@ class SimulationEngine with ChangeNotifier {
       for (int i = 0; i < incomingShipment.length; i++) {
         final pType = incomingShipment[i];
         final def = productCatalog[pType]!;
-        final boxX = worldWidth / 2 - 116 + (i % 5) * 58.0;
-        final boxY = 925.0 - (i ~/ 5) * 46.0;
+        // The truck drives along the front street (north), so the boxes land on the sidewalk there.
+        final boxX = worldWidth / 2 - 261 + (i % 10) * 58.0;
+        final boxY = 130.0 + min(i ~/ 10, 2) * 42.0;
         _sfx('truck');
         deliveryBoxes.add(
           DeliveryBox(
@@ -3737,7 +3801,7 @@ class SimulationEngine with ChangeNotifier {
         );
         spawnParticle(boxX, boxY - 20, 'Delivery!', Colors.amberAccent, size: 14);
       }
-      showToast('Delivery arrived at the BACK DOOR (south)!', kind: 1, seconds: 5.0);
+      showToast('Delivery arrived on the SIDEWALK (north)!', kind: 1, seconds: 5.0);
       incomingShipment.clear();
       isTruckArriving = false;
       truckX = -260;
@@ -3762,19 +3826,27 @@ class SimulationEngine with ChangeNotifier {
     final openShelfCount = openShelves.length;
     final totalShelfLevels = openShelves.fold<int>(0, (sum, s) => sum + s.shelfLevel);
     final maxCustomersNow =
-        min(10 + storeLevel * 4 + openShelfCount + (totalShelfLevels ~/ 2) + (day ~/ 2), 30) +
+        min(10 + storeLevel * 4 + openShelfCount + (totalShelfLevels ~/ 2) + (day ~/ 2),
+                day <= 10 ? 16 : 26) +
             rules.extraCustomerCap;
     if (customerSpawnTimer <= 0 &&
         customers.length < maxCustomersNow &&
         phaseTimeLeft > 8) {
       final rng = Random();
-      final int batchCount = (customers.length < 4 || (storeLevel >= 2 && rng.nextDouble() < 0.4)) ? 2 : 1;
+      final bool earlyGame = day <= 10;
+      final int batchCount = earlyGame
+          ? ((customers.length < 2 && rng.nextDouble() < 0.25) ? 2 : 1)
+          : ((customers.length < 4 || (storeLevel >= 2 && rng.nextDouble() < 0.35)) ? 2 : 1);
       for (int b = 0; b < batchCount && customers.length < maxCustomersNow; b++) {
         _spawnCustomer();
       }
-      // Daha sık ve daha bol müşteri akışı
-      final baseInterval = max(0.9, 3.6 - day * 0.20 - openShelfCount * 0.22 - (storeLevel - 1) * 0.45);
-      customerSpawnTimer = (baseInterval + rng.nextDouble() * 1.1) * rules.intervalMul;
+      // Days 1-10 are gentle (slower flow, eases up to normal); after day 10 it gets harder.
+      final baseInterval = max(earlyGame ? 1.8 : 1.1,
+          3.8 - day * 0.12 - openShelfCount * 0.18 - (storeLevel - 1) * 0.40);
+      final earlyEase = earlyGame ? 1.0 + (10 - day) * 0.07 : 1.0;
+      final lateRamp = day > 10 ? max(0.7, 1.0 - (day - 10) * 0.03) : 1.0;
+      customerSpawnTimer =
+          (baseInterval + rng.nextDouble() * 1.1) * rules.intervalMul * earlyEase * lateRamp;
       _sfx('bell');
     }
 
@@ -4206,14 +4278,18 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
 
-    if (rules.crateVisible && (playerPos - rules.crateSpot).distance < 80) {
-      activeInteractionText = rules.crateTotal > 0
-          ? '📦 Farm Crate (${rules.crateTotal} items) [E / Click]'
-          : '📦 Farm Crate (empty: the Farmer fills it)';
-      activeInteractionAction = () {
-        shouldOpenCrateDialog = true;
-      };
-      return;
+    for (int ci = 0; ci < 2; ci++) {
+      if (rules.crateVisibleAt(ci) && (playerPos - rules.crateSpotAt(ci)).distance < 80) {
+        final total = rules.crateTotalAt(ci);
+        activeInteractionText = total > 0
+            ? '📦 Farm Crate (${ci == 0 ? 'right' : 'left'}, $total items) [E / Click]'
+            : '📦 Farm Crate (empty: the Farmer fills it)';
+        activeInteractionAction = () {
+          crateDialogIndex = ci;
+          shouldOpenCrateDialog = true;
+        };
+        return;
+      }
     }
 
     if ((playerPos - computerDesk.center).distance < 110) {
@@ -4298,19 +4374,6 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
 
-    // 🧺🌾 Çiftlik Alet Standları (Tıklayınca veya [E] basınca ekipmanı alıp içeri girer)
-    for (var farm in farmProducers) {
-      if (!farm.isUnlocked) continue;
-      if ((playerPos - farm.toolStandPos).distance < 58) {
-        activeInteractionText =
-            '${farm.requiredTool.emoji} Take ${farm.requiredTool.name} & Go Inside [E / Click]';
-        activeInteractionAction = () {
-          startAutoFarmHarvest(farm);
-        };
-        return;
-      }
-    }
-
     // 🐄🌾🐔🍎🍅🌶️🥖 Çiftlik Alanları Etkileşimi
     for (var farm in farmProducers) {
       if (farm.rect.inflate(45).contains(playerPos)) {
@@ -4326,15 +4389,6 @@ class SimulationEngine with ChangeNotifier {
                 carriedBox!.currentCount >= carriedBox!.maxCount ||
                 carriedBox!.isCourierPackage)) {
           activeInteractionText = '⚠️ You are holding items! Take them to the store shelf (or the Packing Table)!';
-          return;
-        }
-
-        if (playerTool != farm.requiredTool) {
-          activeInteractionText =
-              '${farm.requiredTool.emoji} Take the ${farm.requiredTool.name} at the Entrance First! (Click / [E])';
-          activeInteractionAction = () {
-            startAutoFarmHarvest(farm);
-          };
           return;
         }
 
@@ -4549,11 +4603,16 @@ class SimulationEngine with ChangeNotifier {
 
       final bool playerCloselyInspecting = shelf.rect.inflate(34).contains(playerPos);
 
-      final bool workerNearThis = hasRestocker &&
-          isRestockerHired &&
-          shelf.rect.inflate(42).contains(workerPos) &&
-          restocker.carriedBox != null &&
-          restocker.carriedBox!.productType == shelf.assignedProduct;
+      final bool workerNearThis = (hasRestocker &&
+              restockerWorking &&
+              shelf.rect.inflate(42).contains(workerPos) &&
+              restocker.carriedBox != null &&
+              restocker.carriedBox!.productType == shelf.assignedProduct) ||
+          (hasRestocker &&
+              restocker2Working &&
+              shelf.rect.inflate(42).contains(Offset(restocker2.x, restocker2.y)) &&
+              restocker2.carriedBox != null &&
+              restocker2.carriedBox!.productType == shelf.assignedProduct);
 
       bool customerGrabbingFromThis = false;
       for (final c in customers) {

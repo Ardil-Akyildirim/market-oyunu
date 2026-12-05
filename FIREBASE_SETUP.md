@@ -12,7 +12,7 @@ service cloud.firestore {
     match /scores/{uid} {
       allow read: if true;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['nickname','score','day','won'])
+        && request.resource.data.keys().hasOnly(['nickname','score','day','won','games','wins','fastestWin','maxDay'])
         && request.resource.data.score is int;
     }
   }

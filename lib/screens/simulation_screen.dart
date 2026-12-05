@@ -56,10 +56,9 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   List<TutorialStep>? _tutorialSteps;
   int _tutorialIndex = 0;
   String? _tutorialPrefKey;
-  bool _nightTutorialDone = false;
-  bool _dayTutorialDone = false;
   bool _isDawnDialogOpen = false;
   bool _isEndDialogOpen = false;
+  bool _leaving = false;
   String _musicTrack = 'day';
 
   @override
@@ -87,6 +86,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     _loadTutorialState();
 
     _ticker = createTicker((elapsed) {
+      if (_leaving) return;
       if (_lastElapsed == Duration.zero) {
         _lastElapsed = elapsed;
         return;
@@ -179,11 +179,13 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.totalRevenue = 0.0;
       _engine.storeLevel = 1;
       _engine.cashierCount = 0;
+      _engine.staffOnLeave.clear();
       _engine.hasRestocker = false;
       _engine.isRestockerHired = false;
       _engine.nightsSurvived = 0;
       _engine.rules.reset();
       _engine.playerHp = _engine.rules.maxHp;
+      _engine.knockouts = 0;
       _engine.downTimer = 0;
       _engine.hurtTimer = 0;
       _engine.phase = DayPhase.day;
@@ -203,8 +205,8 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.rules.applyFarmOwnership();
       _engine.rules.applyShelfCaps();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
     SaveService.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
     _hudRevision.value++;
     showTopToast(context, '{star} Latest version loaded & fresh game started!');
   }
@@ -349,32 +351,13 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
   // TUTORIALS
   // ===============================================================
   Future<void> _loadTutorialState() async {
-    _dayTutorialDone = await TutorialPrefs.isDone(TutorialPrefs.dayKey);
-    _nightTutorialDone = await TutorialPrefs.isDone(TutorialPrefs.nightKey);
-    if (!mounted) return;
-    if (widget.forceTutorial || !_dayTutorialDone) {
-      _startTutorial(
-        buildDayTutorial(_engine.playerX, _engine.playerY),
-        TutorialPrefs.dayKey,
-      );
-    }
-  }
-
-  void _startTutorial(List<TutorialStep> steps, String prefKey) {
-    setState(() {
-      _tutorialSteps = steps;
-      _tutorialIndex = 0;
-      _tutorialPrefKey = prefKey;
-    });
-    _engine.tutorialFreeze = !steps.first.isTask;
+    // The in-game tutorial was removed (see How to Play in the main menu).
   }
 
   void _finishTutorial() {
     final key = _tutorialPrefKey;
     if (key != null) {
       TutorialPrefs.setDone(key, true);
-      if (key == TutorialPrefs.dayKey) _dayTutorialDone = true;
-      if (key == TutorialPrefs.nightKey) _nightTutorialDone = true;
     }
     _engine.tutorialFreeze = false;
     if (mounted) {
@@ -406,10 +389,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       }
       return;
     }
-    // First night ever: show the night tutorial
-    if (_engine.isNight && !_nightTutorialDone && _dayTutorialDone && _engine.phaseTimer > 0.8) {
-      _startTutorial(buildNightTutorial(), TutorialPrefs.nightKey);
-    }
+    // (no night tutorial any more)
   }
 
   // ===============================================================
@@ -522,6 +502,14 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     });
   }
 
+  /// Leaves the game and goes back to the main menu (closes every open dialog too).
+  void _exitToMainMenu() {
+    if (_leaving) return;
+    _leaving = true;
+    _engine.tutorialFreeze = false;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   void _showEndScreen() {
     final r = _engine.rules;
     final won = r.outcome == GameOutcome.won;
@@ -529,7 +517,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
     _engine.tutorialFreeze = true;
     SaveService.clear();
     final onlineScore = OnlineService.computeScore(
-        won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue);
+        won: won, day: _engine.day, cash: _engine.cash, revenue: _engine.totalRevenue, knockouts: _engine.knockouts);
     final online = OnlineService.instance;
     online.pending = (score: onlineScore, day: _engine.day, won: won);
     if (online.signedIn) online.flushPending();
@@ -582,11 +570,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
             child: const Text('Leaderboard'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _engine.tutorialFreeze = false;
-              Navigator.of(context).pop();
-            },
+            onPressed: _exitToMainMenu,
             child: const Text('Main menu'),
           ),
           if (won)
@@ -646,27 +630,13 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              _startTutorial(
-                buildDayTutorial(_engine.playerX, _engine.playerY),
-                TutorialPrefs.dayKey,
-              );
-            },
-            child: const Text('Replay tutorial'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
               _engine.tutorialFreeze = false;
               _resetCurrentRunToFresh();
             },
             child: const Text('New Game (Reset)'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _engine.tutorialFreeze = false;
-              Navigator.of(context).pop();
-            },
+            onPressed: _exitToMainMenu,
             child: const Text('Main menu'),
           ),
           FilledButton(
@@ -688,7 +658,8 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       builder: (ctx) => StatefulBuilder(
         builder: (context, setLocal) {
           final r = _engine.rules;
-          final items = r.crate.entries.where((e) => e.value > 0).toList();
+          final crateIdx = _engine.crateDialogIndex;
+          final items = r.crateMap(crateIdx).entries.where((e) => e.value > 0).toList();
           return PixelDialog(
             backgroundColor: const Color(0xFF2A221C),
             title: const Text('Farm Crate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
@@ -713,7 +684,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         FilledButton(
                           onPressed: () {
-                            if (r.takeFromCrate(en.key)) {
+                            if (r.takeFromCrate(en.key, crateIdx)) {
                               Navigator.of(ctx).pop();
                             } else {
                               setLocal(() {});
@@ -994,8 +965,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
 
                                 // Tıklanan yer Çiftlik Üretim Alanı (açık veya kilitli) ya da Alet Standı ise
                                 for (var farm in _engine.farmProducers) {
-                                  if ((farm.isUnlocked && (worldPos - farm.toolStandPos).distance < 48) ||
-                                      farm.rect.inflate(10).contains(worldPos)) {
+                                  if (farm.rect.inflate(10).contains(worldPos)) {
                                     _engine.handleFarmZoneOrToolClick(farm, worldPos);
                                     return;
                                   }
