@@ -325,28 +325,14 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                     : null, color: Colors.purple.shade600)),
       ),
       _card(
-        icon: '{box}',
-        title: 'Carry Bag - Lv.${engine.playerCarryLevel}',
-        desc: 'Carry one product type at a time, up to ${engine.playerCarryCapPerType} items.',
-        color: Colors.amber.shade50,
-        border: Colors.amber.shade300,
-        action: engine.canUpgradePlayerCarry
-            ? _btn(
-                'Expand Lv.${engine.playerCarryLevel + 1} (${_m(engine.nextPlayerCarryUpgradeCost)})',
-                engine.cash >= engine.nextPlayerCarryUpgradeCost ? () => engine.upgradePlayerCarry() : null,
-                color: const Color(0xFFD97706),
-              )
-            : _tag('Max 8 items {star}', Colors.amber.shade100, Colors.orange.shade900),
-      ),
-      _card(
         icon: '{hardhat}',
-        title: engine.isRestockerHired ? 'Stocker - Lv.${engine.restockerLevel}' : 'Stocker',
+        title: 'Stocker',
         badge: 'Level ${GameRules.stockerMinLevel}',
         desc: !stockerOk
             ? '{lock} Reach store level ${GameRules.stockerMinLevel} to hire.'
             : (engine.isRestockerHired
-                ? 'Carries 3 types × ${engine.restockerCapPerType} (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
-                : 'Carries up to 3 product types (${engine.restockerCapPerType}/${engine.restockerCapPerType}/${engine.restockerCapPerType}). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
+                ? 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'
+                : 'Carries one product type at a time (${engine.restockerCapPerType} items). Wage ${_m(SimulationEngine.wageRestocker)}/day.'),
         color: stockerOk ? Colors.cyan.shade50 : Colors.grey.shade100,
         border: stockerOk ? Colors.cyan.shade200 : Colors.grey.shade300,
         action: !stockerOk
@@ -363,14 +349,6 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                           onChanged: (v) => setState(() => engine.hasRestocker = v),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      engine.canUpgradeRestocker
-                          ? _btn(
-                              'Lv.${engine.restockerLevel + 1} (${_m(engine.nextRestockerUpgradeCost)})',
-                              engine.cash >= engine.nextRestockerUpgradeCost ? () => engine.upgradeRestocker() : null,
-                              color: const Color(0xFFD97706),
-                            )
-                          : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
                     ],
                   )
                 : _btn('Hire (${_m(GameRules.stockerHireCost)})', engine.cash >= GameRules.stockerHireCost
@@ -537,7 +515,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       ),
       const SizedBox(height: 10),
       const Text(
-        'You can pay in installments at any time. You lose if the deadline passes, if you go too deep into debt, or if your reputation hits zero.',
+        'You can pay in installments at any time. You lose if the deadline passes, if your cash is below zero when a new day starts, or if your reputation hits zero.',
         style: TextStyle(fontSize: 12, color: Color(0xFF3B2F28)),
       ),
     ];

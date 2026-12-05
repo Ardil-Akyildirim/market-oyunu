@@ -99,8 +99,6 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('stick', 'Reinforced Stick', ['Hits stun thieves longer.', 'Hits deal DOUBLE damage.'], [350, 900]),
   UpgradeDef('locks', 'Padlocks', ['Thieves grab 30% slower and carry only 2.', 'Thieves grab 60% slower.'], [450, 1000],
       minDay: 2),
-  UpgradeDef('shelves', 'Wider Shelves', ['Shelves hold 12 items.', 'Shelves hold 16 items.'], [600, 1200],
-      minStoreLevel: 2),
   UpgradeDef('waiting', 'Waiting Area', ['+1 customer at a time, +20% patience.'], [500], minStoreLevel: 2),
   UpgradeDef('loyalty', 'Loyalty Cards', ['Happy customers give 50% more reputation.'], [700], minStoreLevel: 2),
   UpgradeDef('bulk', 'Bulk Contracts', ['Wholesale boxes 8% cheaper.', 'Wholesale boxes 16% cheaper.'], [600, 1300],
@@ -581,8 +579,8 @@ class GameRules {
 
     if (endless || outcome == GameOutcome.won) return;
 
-    if (e.cash < debtLimit) {
-      _lose('You went bankrupt. The bank took the shop.');
+    if (e.cash < 0) {
+      _lose('You started the day in debt. The Mega Mart took over your shop.');
     } else if (reputation <= 0.5) {
       _lose('Nobody in town trusts your store anymore.');
     } else if (e.day > deadlineDay) {

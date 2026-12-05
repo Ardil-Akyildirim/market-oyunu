@@ -31,8 +31,8 @@ class SimulationEngine with ChangeNotifier {
   int restockerLevel = 1;
 
   /// Taşıyıcının her ürün türünden taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8.
-  int get restockerCapPerType => 2 + 2 * restockerLevel.clamp(1, maxRestockerLevel);
-  bool get canUpgradeRestocker => isRestockerHired && restockerLevel < maxRestockerLevel;
+  int get restockerCapPerType => 4; // fixed: the stocker has no upgrades
+  bool get canUpgradeRestocker => false; // stocker upgrades were removed
   double get nextRestockerUpgradeCost {
     switch (restockerLevel) {
       case 1:
@@ -119,8 +119,8 @@ class SimulationEngine with ChangeNotifier {
   int playerCarryLevel = 1;
 
   /// Oyuncunun taşıyabileceği miktar: Lv1=4, Lv2=6, Lv3=8 (tek seferde tek ürün türü).
-  int get playerCarryCapPerType => 2 + 2 * playerCarryLevel.clamp(1, maxPlayerCarryLevel);
-  bool get canUpgradePlayerCarry => playerCarryLevel < maxPlayerCarryLevel;
+  int get playerCarryCapPerType => 4; // fixed: the carry bag upgrade was removed
+  bool get canUpgradePlayerCarry => false;
   double get nextPlayerCarryUpgradeCost {
     switch (playerCarryLevel) {
       case 1:
@@ -1585,6 +1585,7 @@ class SimulationEngine with ChangeNotifier {
   void swingStick() {
     // The stick only comes out after dark
     if (!isNight) return;
+    if (playerDown) return; // knocked out: no swinging
     if (stickCooldown > 0) return;
     stickCooldown = 0.42;
     stickSwingTimer = 1.0;
@@ -1620,6 +1621,7 @@ class SimulationEngine with ChangeNotifier {
 
   /// Called when the player taps on a thief: swing if close, otherwise run at it.
   void attackThiefAt(Thief t) {
+    if (playerDown) return;
     final d = sqrt(pow(t.x - playerX, 2) + pow(t.y - playerY, 2)).toDouble();
     if (d <= 92) {
       swingStick();
