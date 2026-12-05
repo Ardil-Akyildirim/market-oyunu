@@ -33,6 +33,31 @@ class SimProductDef {
     required this.boxSize,
   });
 
+  /// Pixel icon token for UI strings, e.g. '{milk}' (see widgets/pixel_ui.dart).
+  String get ico => '{${type.name}}';
+
+  /// One short word for cramped UI (belt tiles, drag labels).
+  String get short {
+    switch (type) {
+      case SimProductType.milk:
+        return 'Milk';
+      case SimProductType.flour:
+        return 'Wheat';
+      case SimProductType.egg:
+        return 'Eggs';
+      case SimProductType.tomato:
+        return 'Tomato';
+      case SimProductType.pepper:
+        return 'Pepper';
+      case SimProductType.cheese:
+        return 'Cheese';
+      case SimProductType.apple:
+        return 'Apple';
+      case SimProductType.bread:
+        return 'Bread';
+    }
+  }
+
   double get boxCost => orderCostPerItem * boxSize;
   double get profitPerItem => retailPrice - orderCostPerItem;
 }
@@ -40,7 +65,7 @@ class SimProductDef {
 final Map<SimProductType, SimProductDef> productCatalog = {
   SimProductType.milk: const SimProductDef(
     type: SimProductType.milk,
-    name: 'Taze Köy Sütü',
+    name: 'Milk',
     emoji: '🥛',
     primaryColor: Color(0xFF0284C7),
     secondaryColor: Color(0xFFE0F2FE),
@@ -50,7 +75,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.flour: const SimProductDef(
     type: SimProductType.flour,
-    name: 'Doğal Buğday Unu',
+    name: 'Wheat',
     emoji: '🌾',
     primaryColor: Color(0xFFD97706),
     secondaryColor: Color(0xFFFEF3C7),
@@ -60,7 +85,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.egg: const SimProductDef(
     type: SimProductType.egg,
-    name: 'Köy Yumurtası',
+    name: 'Eggs',
     emoji: '🥚',
     primaryColor: Color(0xFFF59E0B),
     secondaryColor: Color(0xFFFEF3C7),
@@ -70,7 +95,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.tomato: const SimProductDef(
     type: SimProductType.tomato,
-    name: 'Tarla Domatesi',
+    name: 'Tomato',
     emoji: '🍅',
     primaryColor: Color(0xFFEF4444),
     secondaryColor: Color(0xFFFEE2E2),
@@ -80,8 +105,8 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.pepper: const SimProductDef(
     type: SimProductType.pepper,
-    name: 'Taze Köy Biberi',
-    emoji: '🫑',
+    name: 'Pepper',
+    emoji: '🌶️',
     primaryColor: Color(0xFF16A34A),
     secondaryColor: Color(0xFFDCFCE7),
     orderCostPerItem: 11.0,
@@ -90,7 +115,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.cheese: const SimProductDef(
     type: SimProductType.cheese,
-    name: 'Tulum Peyniri',
+    name: 'Cheese',
     emoji: '🧀',
     primaryColor: Color(0xFFEAB308),
     secondaryColor: Color(0xFFFEF9C3),
@@ -100,7 +125,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.apple: const SimProductDef(
     type: SimProductType.apple,
-    name: 'Amasya Elması',
+    name: 'Apple',
     emoji: '🍎',
     primaryColor: Color(0xFFDC2626),
     secondaryColor: Color(0xFFBBF7D0),
@@ -110,7 +135,7 @@ final Map<SimProductType, SimProductDef> productCatalog = {
   ),
   SimProductType.bread: const SimProductDef(
     type: SimProductType.bread,
-    name: 'Taş Fırın Ekmeği',
+    name: 'Bread',
     emoji: '🥖',
     primaryColor: Color(0xFFB45309),
     secondaryColor: Color(0xFFFED7AA),
@@ -127,22 +152,33 @@ enum FarmZoneType {
   coop,   // Tavuk Çiftliği (Yumurta Kovası ile içeri girip folluklardan yumurta toplanır)
 }
 
-// Çiftlik Ekipmanları (Ahır için Süt Kovası, Tarla için Tırpan, Kümes için Yumurta Kovası)
+// Çiftlik Ekipmanları (İnek Çiftliği için Süt Kovası, Un Tarlası için Çapa, Tavuk Çiftliği için Tavuk Kovası)
 enum FarmToolType {
   milkBucket, // 🪣 Süt Kovası
-  scythe,     // 🌾 Hasat Tırpanı
-  eggBucket,  // 🪣 Yumurta Kovası
+  scythe,     // ⛏️ Çapa (Un Tarlası için)
+  eggBucket,  // 🪣 Tavuk Kovası
 }
 
 extension FarmToolTypeExt on FarmToolType {
   String get name {
     switch (this) {
       case FarmToolType.milkBucket:
-        return 'Süt Kovası';
+        return 'Milk Bucket';
       case FarmToolType.scythe:
-        return 'Hasat Tırpanı';
+        return 'Hoe';
       case FarmToolType.eggBucket:
-        return 'Yumurta Kovası';
+        return 'Egg Bucket';
+    }
+  }
+
+  String get ico {
+    switch (this) {
+      case FarmToolType.milkBucket:
+        return '{milk_bucket}';
+      case FarmToolType.scythe:
+        return '{hoe}';
+      case FarmToolType.eggBucket:
+        return '{egg_bucket}';
     }
   }
 
@@ -151,7 +187,7 @@ extension FarmToolTypeExt on FarmToolType {
       case FarmToolType.milkBucket:
         return '🪣';
       case FarmToolType.scythe:
-        return '🌾';
+        return '⛏️';
       case FarmToolType.eggBucket:
         return '🪣';
     }
@@ -160,11 +196,11 @@ extension FarmToolTypeExt on FarmToolType {
   String get actionVerb {
     switch (this) {
       case FarmToolType.milkBucket:
-        return 'İnekten Süt Sağılıyor';
+        return 'Milking with Milk Bucket';
       case FarmToolType.scythe:
-        return 'Tırpanla Biçiliyor';
+        return 'Harvesting with Hoe';
       case FarmToolType.eggBucket:
-        return 'Kovaya Yumurta Toplanıyor';
+        return 'Collecting Eggs with Egg Bucket';
     }
   }
 }
@@ -173,8 +209,8 @@ extension FarmToolTypeExt on FarmToolType {
 class FarmHarvestSpot {
   final String id;
   final int index;
-  final double x;
-  final double y;
+  double x;
+  double y;
   SimProductType productType;
   bool isReady;
   double regrowTimer;
@@ -197,20 +233,26 @@ class FarmHarvestSpot {
 }
 
 class FarmProducer {
+  static const int maxFarmLevel = 4;
+
   final String id;
   final String name;
   final String emoji;
   final FarmZoneType zoneType;
-  final Rect rect;
-  final Rect solidBuildingRect;
+  final Rect baseRect;
+  final Rect baseSolidBuildingRect;
+  Rect rect;
+  Rect solidBuildingRect;
   final double gateMinX;
   final double gateMaxX;
   final Offset toolStandPos;
   final FarmToolType requiredTool;
   final SimProductType primaryProduct;
-  final List<FarmHarvestSpot> spots;
+  final List<FarmHarvestSpot> allSpots;
+  List<FarmHarvestSpot> spots;
+  int farmLevel;
   int readyBoxes;
-  final int maxBoxes;
+  int maxBoxes;
   double productionTimer;
   final double productionDuration;
   bool isUnlocked;
@@ -222,22 +264,124 @@ class FarmProducer {
     required this.name,
     required this.emoji,
     required this.zoneType,
-    required this.rect,
-    required this.solidBuildingRect,
+    required Rect rect,
+    required Rect solidBuildingRect,
     required this.gateMinX,
     required this.gateMaxX,
     required this.toolStandPos,
     required this.requiredTool,
     required this.primaryProduct,
-    required this.spots,
-    this.readyBoxes = 2,
+    required List<FarmHarvestSpot> spots,
+    this.farmLevel = 1,
+    this.readyBoxes = 1,
     this.maxBoxes = 4,
     this.productionTimer = 0.0,
     this.productionDuration = 7.0,
     this.isUnlocked = true,
     this.isHovered = false,
     this.isToolStandHovered = false,
-  });
+  })  : baseRect = rect,
+        baseSolidBuildingRect = solidBuildingRect,
+        rect = rect,
+        solidBuildingRect = solidBuildingRect,
+        allSpots = List<FarmHarvestSpot>.from(spots),
+        spots = List<FarmHarvestSpot>.from(spots) {
+    applyLevelGeometry();
+  }
+
+  int get farmCapacity => farmLevel * 4;
+  bool get canExpandMore => farmLevel < maxFarmLevel;
+  int get nextExpandStoreLevel => farmLevel; // Lv1->2 at Store Lv1, Lv2->3 at Lv2, Lv3->4 at Lv3
+
+  double get nextExpandCost {
+    switch (farmLevel) {
+      case 1:
+        return 180.0;
+      case 2:
+        return 360.0;
+      case 3:
+        return 600.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  void applyLevelGeometry() {
+    final int lvl = farmLevel.clamp(1, maxFarmLevel);
+    farmLevel = lvl;
+    final double t = (lvl - 1) / (maxFarmLevel - 1); // 0.0 (Lv1) -> 1.0 (Lv4)
+
+    // Lv1 starts compact; grows smoothly to baseRect at Lv4 (anchor top & centerX)
+    const double minW = 240.0;
+    final double minH = baseRect.height >= 280 ? 190.0 : 180.0;
+    final double w = minW + (baseRect.width - minW) * t;
+    final double h = minH + (baseRect.height - minH) * t;
+    rect = Rect.fromLTWH(baseRect.center.dx - w / 2, baseRect.top, w, h);
+
+    // Keep solidBuildingRect (windmill on left, coop on right) neatly inside rect
+    if (baseSolidBuildingRect.isEmpty) {
+      solidBuildingRect = Rect.zero;
+    } else {
+      final double scale = 0.62 + 0.38 * t;
+      final double bw = baseSolidBuildingRect.width * scale;
+      final double bh = baseSolidBuildingRect.height * scale;
+      final bool isOnLeft = baseSolidBuildingRect.center.dx < baseRect.center.dx;
+      final double bx = isOnLeft ? rect.left + 16 : rect.right - bw - 16;
+      final double by = rect.top + (rect.height - bh) / 2;
+      solidBuildingRect = Rect.fromLTWH(bx, by, bw, bh);
+    }
+
+    // Only `lvl` spots are active (1 -> 2 -> 3 -> 4, giving 4 -> 8 -> 12 -> 16 items)
+    final int activeCount = lvl.clamp(1, allSpots.length);
+    spots = allSpots.take(activeCount).toList();
+    maxBoxes = activeCount * 4;
+
+    // Compute usable interior area avoiding solidBuildingRect
+    double usableLeft = rect.left + 32;
+    double usableRight = rect.right - 32;
+    if (!solidBuildingRect.isEmpty) {
+      if (solidBuildingRect.center.dx < rect.center.dx) {
+        usableLeft = solidBuildingRect.right + 28;
+      } else {
+        usableRight = solidBuildingRect.left - 28;
+      }
+    }
+    final double usableTop = rect.top + 56;
+    final double usableBottom = rect.bottom - 36;
+    final double cx = (usableLeft + usableRight) / 2;
+    final double cy = (usableTop + usableBottom) / 2;
+
+    if (activeCount == 1) {
+      spots[0].x = cx;
+      spots[0].y = cy;
+    } else if (activeCount == 2) {
+      final double dx = (usableRight - usableLeft) * 0.26;
+      spots[0].x = cx - dx;
+      spots[0].y = cy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy;
+    } else if (activeCount == 3) {
+      final double dx = (usableRight - usableLeft) * 0.27;
+      final double dy = (usableBottom - usableTop) * 0.26;
+      spots[0].x = cx - dx;
+      spots[0].y = cy - dy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy - dy;
+      spots[2].x = cx;
+      spots[2].y = cy + dy;
+    } else {
+      final double dx = (usableRight - usableLeft) * 0.27;
+      final double dy = (usableBottom - usableTop) * 0.27;
+      spots[0].x = cx - dx;
+      spots[0].y = cy - dy;
+      spots[1].x = cx + dx;
+      spots[1].y = cy - dy;
+      spots[2].x = cx - dx;
+      spots[2].y = cy + dy;
+      spots[3].x = cx + dx;
+      spots[3].y = cy + dy;
+    }
+  }
 
   int get readySpotCount => spots.where((s) => s.isReady).length;
   Offset get gateCenter => Offset((gateMinX + gateMaxX) / 2, rect.top);
@@ -291,16 +435,22 @@ class DeliveryBox {
   Rect get bounds => Rect.fromCenter(center: Offset(x, y), width: 44, height: 38);
 }
 
-// Reyon / Raf (3D İzometrik Derinlikli, Açılır Kapaklı & Kademeli Kilit Açma Destekli)
+// Reyon / Raf (3D İzometrik Derinlikli, Açılır Kapaklı & Kademeli Kilit Açma + Büyütme Destekli)
 class StoreShelf {
+  static const int maxShelfLevel = 3;
+
   final String id;
   final String name;
   final SimProductType assignedProduct;
-  final Rect rect; // Rafların konumu
+  final Rect baseRect; // İlk orijinal raf konumu ve boyutu
+  Rect rect; // Rafların konumu (seviye arttıkça merkezden büyür)
+  int shelfLevel; // 1..4 arası raf büyüklük seviyesi
   int currentStock;
-  final int maxCapacity;
+  int maxCapacity;
   bool isUnlocked;
   final double unlockCost;
+  final int unlockDay;  // product becomes available at dawn of this day
+  final int zoneLevel;  // store level (expansion) required before it can open
   bool isHovered;
   double doorOpenProgress; // 0.0 (kapalı) -> 1.0 (reyon kapısı / dolap kapağı açık)
   double lastPlacedBounceTimer; // 1.0 -> 0.0 (yeni dizilen ürünün zıplama efekti)
@@ -310,16 +460,65 @@ class StoreShelf {
     required this.id,
     required this.name,
     required this.assignedProduct,
-    required this.rect,
+    required Rect rect,
+    this.shelfLevel = 1,
     this.currentStock = 0,
-    this.maxCapacity = 16,
+    this.maxCapacity = 8,
     this.isUnlocked = true,
     this.unlockCost = 0.0,
+    this.unlockDay = 1,
+    this.zoneLevel = 1,
     this.isHovered = false,
     this.doorOpenProgress = 0.0,
     this.lastPlacedBounceTimer = 0.0,
     this.stockStepTimer = 0.0,
-  });
+  })  : baseRect = rect,
+        rect = rect {
+    applyLevelGeometry();
+  }
+
+  /// Raf seviyesine göre temel kapasite (8 -> 12 -> 16).
+  int get baseCapacityForLevel {
+    switch (shelfLevel) {
+      case 1:
+        return 8;
+      case 2:
+        return 12;
+      case 3:
+      default:
+        return 16;
+    }
+  }
+
+  bool get canExpandMore => shelfLevel < maxShelfLevel;
+
+  /// Bir sonraki raf seviyesi için gereken mağaza seviyesi.
+  int get nextExpandStoreLevel => shelfLevel + 1;
+
+  /// Bir sonraki raf seviyesi için gereken para.
+  double get nextExpandCost {
+    switch (shelfLevel) {
+      case 1:
+        return 250.0;
+      case 2:
+        return 500.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  void applyLevelGeometry() {
+    final int lvl = shelfLevel.clamp(1, maxShelfLevel);
+    shelfLevel = lvl;
+    // Merkezden dengeli büyüme (koridorları kapatmadan)
+    final double extraW = (lvl - 1) * 14.0; // Lv1: +0, Lv2: +14, Lv3: +28, Lv4: +42
+    final double extraH = (lvl - 1) * 6.0;  // Lv1: +0, Lv2: +6,  Lv3: +12, Lv4: +18
+    rect = Rect.fromCenter(
+      center: baseRect.center,
+      width: baseRect.width + extraW,
+      height: baseRect.height + extraH,
+    );
+  }
 }
 
 // Rafa Tekli Tekli Dizilen veya Raftan Alınan Uçan Ürün Animasyonu
@@ -361,23 +560,23 @@ class CarriedBox {
 
   String get containerName {
     if (isCourierPackage) {
-      return 'Kurye Sipariş Paketi (${productCatalog[productType]!.name})';
+      return 'Courier Order Package (${productCatalog[productType]!.name})';
     }
     if (isPickedFromShelf) {
-      return 'Elde ${productCatalog[productType]!.name}';
+      return 'Holding ${productCatalog[productType]!.name}';
     }
-    if (!isFromFarm) return 'Ürün Kolisi';
+    if (!isFromFarm) return 'Product Box';
     switch (productType) {
       case SimProductType.milk:
-        return 'Sağılmış Taze Süt';
+        return 'Milk Bucket (Milk)';
       case SimProductType.egg:
-        return 'Toplanmış Köy Yumurtası';
+        return 'Egg Bucket (Eggs)';
       case SimProductType.flour:
-        return 'Biçilmiş Buğday Demeti';
+        return 'Harvested Wheat';
       case SimProductType.cheese:
-        return 'Taze Tulum Peyniri';
+        return 'Fresh Cheese';
       default:
-        return 'Taze Tarla Mahsulü';
+        return 'Fresh Field Produce';
     }
   }
 
@@ -439,7 +638,16 @@ class SimCustomer {
   SimProductType? baggingProduct; // Şu an poşetin içine doğru uçan ürün (animasyon için)
   double baggingAnimTimer; // 0.0 -> 1.0 poşete girme animasyonu ilerlemesi
   double waitTimer;
+  double patience;          // seconds left while waiting at the register
+  double maxPatience;
   double shelfGrabTimer; // Reyon kapısı açılırken müşterinin ürünü raftan alma animasyon süresi
+  Offset? wpCache;
+  double wpTimer = 0.0;
+  double wpGx = 0.0;
+  double wpGy = 0.0;
+  double lastMoveX = 0.0;
+  double lastMoveY = 0.0;
+  double stuckTimer = 0.0;
 
   SimCustomer({
     required this.id,
@@ -459,6 +667,8 @@ class SimCustomer {
         basket = [],
         currentShoppingIndex = 0,
         waitTimer = 0.0,
+        maxPatience = 40.0 + (id.hashCode % 15).abs().toDouble(),
+        patience = 40.0 + (id.hashCode % 15).abs().toDouble(),
         walkAngle = 0.0;
 
   int get unpackedCount => (basket.length - packedCount).clamp(0, basket.length);
@@ -499,19 +709,19 @@ class SimCustomer {
   String get archetypeBadge {
     switch (archetype) {
       case CustomerArchetype.grandma:
-        return '👵 Tonton';
+        return '👵 Granny';
       case CustomerArchetype.athlete:
-        return '🏃 Sporcu';
+        return '🏃 Athlete';
       case CustomerArchetype.chef:
-        return '👨‍🍳 Aşçı Şef';
+        return '👨‍🍳 Head Chef';
       case CustomerArchetype.student:
-        return '🎒 Öğrenci';
+        return '🎒 Student';
       case CustomerArchetype.family:
-        return '👩‍👧 Aile';
+        return '👩‍👧 Family';
       case CustomerArchetype.vip:
         return '👑 VIP';
       case CustomerArchetype.regular:
-        return '🛒 Müşteri';
+        return '🛒 Customer';
     }
   }
 }
@@ -554,9 +764,11 @@ class CourierOrder {
 
 // Otomatik Reyon & Çiftlik Görevlisi (Stokçu Ali)
 class RestockerWorker {
+  static const int maxCarryTypes = 3;
+
   double x;
   double y;
-  CarriedBox? carriedBox;
+  List<CarriedBox> carriedBoxes;
   FarmToolType? equippedTool;
   double actionAnimTimer;
   String statusText;
@@ -565,10 +777,78 @@ class RestockerWorker {
   RestockerWorker({
     this.x = 1140,
     this.y = 640,
-    this.carriedBox,
+    List<CarriedBox>? carriedBoxes,
     this.equippedTool,
     this.actionAnimTimer = 0.0,
-    this.statusText = '📦 Rafları Kontrol Ediyor',
+    this.statusText = '📦 Checking the Shelves',
     this.walkTimer = 0.0,
-  });
+  }) : carriedBoxes = carriedBoxes ?? [];
+
+  CarriedBox? get carriedBox => carriedBoxes.isNotEmpty ? carriedBoxes.first : null;
+  int get totalCarriedCount => carriedBoxes.fold(0, (s, b) => s + b.currentCount);
+  bool hasProductType(SimProductType t) => carriedBoxes.any((b) => b.productType == t);
+  void clearCarried() => carriedBoxes.clear();
+}
+
+// ===============================================================
+// 🌙 DAY / NIGHT CYCLE & THIEVES
+// ===============================================================
+enum DayPhase { day, night }
+
+enum ThiefState {
+  sneaking, // walking in towards a shelf
+  stealing, // grabbing items from the shelf
+  fleeing,  // running for the door
+  stunned,  // just got whacked with the stick
+}
+
+class Thief {
+  final String id;
+  double x;
+  double y;
+  ThiefState state;
+  int hp;
+  final int maxHp;
+  final double speed;
+  String? targetShelfId;
+  SimProductType? loot;
+  int carried;
+  double stealTimer;
+  double stunTimer;
+  double hitFlash;   // 1.0 -> 0.0 (white flash after a hit)
+  double knockX;
+  double knockY;
+  double walkAngle;
+  double walkAnim;
+  bool isBoss = false;
+  int bossType = 0; // 0 Sneaky Sam, 1 Big Bruno, 2 Madame Shadow, 3 The Mega Boss
+  int kind = 0; // 0 thief, 1 eldritch horror, 2 poltergeist, 3 cultist
+  double phased = 0.0; // > 0: cannot be hit (Madame Shadow)
+  double abilityTimer = 0.0;
+  bool abilityDone = false;
+  double atkCd = 0.0; // melee cooldown against the player
+  bool fromBack = false; // sneaked in through the back door
+  Offset? wpCache; // cached route point (see _moveThiefTowards)
+  double wpTimer = 0;
+  double wpGx = 0;
+  double wpGy = 0;
+
+  Thief({
+    required this.id,
+    required this.x,
+    required this.y,
+    required this.hp,
+    required this.speed,
+    this.state = ThiefState.sneaking,
+    this.targetShelfId,
+    this.loot,
+    this.carried = 0,
+    this.stealTimer = 0.0,
+    this.stunTimer = 0.0,
+    this.hitFlash = 0.0,
+    this.knockX = 0.0,
+    this.knockY = 0.0,
+    this.walkAngle = 0.0,
+    this.walkAnim = 0.0,
+  }) : maxHp = hp;
 }

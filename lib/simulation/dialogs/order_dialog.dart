@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../widgets/pixel_ui.dart';
 import '../simulation_engine.dart';
 import '../simulation_models.dart';
 
@@ -25,7 +27,7 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
   double get _totalCost {
     double sum = 0;
     _cart.forEach((type, qty) {
-      sum += productCatalog[type]!.boxCost * qty;
+      sum += widget.engine.boxPrice(productCatalog[type]!) * qty;
     });
     return sum;
   }
@@ -35,11 +37,15 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
     final canAfford = widget.engine.cash >= _totalCost && _totalCost > 0;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: Colors.white,
-      child: Container(
-        width: 580,
-        padding: const EdgeInsets.all(20),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Center(
+        child: Container(
+        width: min(580.0, MediaQuery.of(context).size.width - 24),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - 16),
+        decoration: pixelDeco(kParchment, bw: 4, shadow: 6),
+        padding: EdgeInsets.all(MediaQuery.of(context).size.height < 500 ? 12 : 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,9 +57,9 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: Colors.blue.shade100,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.zero,
                   ),
-                  child: const Text('💻', style: TextStyle(fontSize: 24)),
+                  child: const Text('{computer}', style: TextStyle(fontSize: 24)),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -61,11 +67,11 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Çiftlik & Market Yönetim Bilgisayarı',
+                        'Store Management Computer',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                       Text(
-                        'Yeni ürün kilitlerini açın veya kapıya toptan koli siparişi verin!',
+                        'Order wholesale boxes: they are delivered to the front door.',
                         style: TextStyle(fontSize: 11, color: Colors.grey),
                       ),
                     ],
@@ -73,29 +79,29 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: PixelIcon('x', size: 24, dark: true),
                 ),
               ],
             ),
 
             const Divider(height: 20),
 
-            // Bilgi Notu
-            Container(
+            // Bilgi Notu (hidden on short screens so the list + confirm button stay visible)
+            if (MediaQuery.of(context).size.height >= 500) Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
                 color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(color: Colors.green.shade200),
               ),
               child: const Row(
                 children: [
-                  Text('🚜', style: TextStyle(fontSize: 18)),
+                  Text('{box}', style: TextStyle(fontSize: 18)),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'İpucu: Marketin arkasındaki Ahır, Tarla ve Tavuk Çiftliğinden ücretsiz taze üretim kolilerini de toplayabilirsiniz!',
+                      'Tip: new products open as the days pass. Pick up delivered boxes at the door and tap a shelf to restock it.',
                       style: TextStyle(fontSize: 11, color: Color(0xFF166534), fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -117,14 +123,14 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: isUnlocked ? Colors.grey.shade50 : Colors.amber.shade50.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
                           color: isUnlocked ? Colors.grey.shade200 : Colors.amber.shade300,
                         ),
                       ),
                       child: Row(
                         children: [
-                          Text(def.emoji, style: const TextStyle(fontSize: 26)),
+                          Text(def.ico, style: const TextStyle(fontSize: 26)),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -141,10 +147,10 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
                                         color: isUnlocked ? Colors.green.shade100 : Colors.orange.shade100,
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.zero,
                                       ),
                                       child: Text(
-                                        isUnlocked ? 'AÇIK' : 'KİLİTLİ REYON',
+                                        isUnlocked ? 'OPEN' : 'LOCKED SHELF',
                                         style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
@@ -156,8 +162,8 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                                 ),
                                 Text(
                                   isUnlocked
-                                      ? 'Koli: ${def.boxSize} adet • Koli Fiyatı: ₺${def.boxCost.toStringAsFixed(0)} • Satış: ₺${def.retailPrice.toStringAsFixed(0)}'
-                                      : 'Bu ürünü satmaya başlamak için reyon kilidini açın (Satış: ₺${def.retailPrice.toStringAsFixed(0)})',
+                                      ? 'Box: ${def.boxSize} pcs • Box Price: \$${widget.engine.boxPrice(def).toStringAsFixed(0)} • Sale: \$${def.retailPrice.toStringAsFixed(0)}'
+                                      : '${widget.engine.shelfLockReason(shelf)} (Sale: \$${def.retailPrice.toStringAsFixed(0)})',
                                   style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
                                 ),
                               ],
@@ -168,19 +174,21 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                             Row(
                               children: [
                                 IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                  icon: PixelIcon('minus', size: 20, dark: true),
                                   onPressed: qty > 0
                                       ? () {
+                                          widget.engine.playSfx('click');
                                           setState(() {
                                             _cart[def.type] = qty - 1;
                                           });
                                         }
                                       : null,
                                 ),
-                                Text('$qty Koli', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                Text('$qty Box', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                                 IconButton(
-                                  icon: const Icon(Icons.add_circle_outline, size: 20, color: Colors.blue),
+                                  icon: PixelIcon('plus', size: 20, dark: true),
                                   onPressed: () {
+                                    widget.engine.playSfx('click');
                                     setState(() {
                                       _cart[def.type] = qty + 1;
                                     });
@@ -189,22 +197,15 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                               ],
                             )
                           else
-                            ElevatedButton.icon(
-                              onPressed: widget.engine.cash >= shelf.unlockCost
-                                  ? () {
-                                      setState(() {
-                                        widget.engine.unlockShelf(shelf);
-                                      });
-                                    }
-                                  : null,
-                              icon: const Icon(Icons.lock_open, size: 15),
-                              label: Text('Aç (₺${shelf.unlockCost.toStringAsFixed(0)})',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.amber.shade700,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.shade100,
+                                borderRadius: BorderRadius.zero,
+                              ),
+                              child: Text(
+                                '{lock} ${widget.engine.shelfLockReason(shelf)}',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.orange.shade900),
                               ),
                             ),
                         ],
@@ -224,10 +225,10 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Mevcut Kasa: ₺${widget.engine.cash.toStringAsFixed(1)}',
+                    Text('Current Cash: \$${widget.engine.cash.toStringAsFixed(1)}',
                         style: const TextStyle(fontSize: 12, color: Colors.grey)),
                     Text(
-                      'Toplam Sipariş: ₺${_totalCost.toStringAsFixed(0)}',
+                      'Total Order: \$${_totalCost.toStringAsFixed(0)}',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
@@ -241,29 +242,24 @@ class _OrderComputerDialogState extends State<OrderComputerDialog> {
                       ? () {
                           widget.engine.orderProducts(_cart);
                           Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('🚚 Kamyon siparişi aldı ve yola çıktı! Kapıya yanaşıyor...'),
-                              backgroundColor: Colors.blue,
-                            ),
-                          );
+                          showTopToast(context, '{truck} Order placed! The truck is on its way.', color: const Color(0xFF7CC4FF));
                         }
                       : null,
-                  icon: const Icon(Icons.local_shipping, size: 18),
-                  label: const Text('KAMYONU ÇAĞIR 🚛', style: TextStyle(fontWeight: FontWeight.bold)),
+                  icon: PixelIcon('truck', size: 18),
+                  label: const Text('CALL THE TRUCK {truck}', style: TextStyle(fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.green.shade600,
                     foregroundColor: Colors.white,
                     disabledBackgroundColor: Colors.grey.shade300,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: Color(0xFF14100E), width: 3)),
                   ),
                 ),
               ],
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }

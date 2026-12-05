@@ -36,6 +36,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   provider: ^6.1.5+1
   shared_preferences: ^2.5.6
+  audioplayers: ^6.1.0
+  http: ^1.2.2
 
   material_ui: any
 dev_dependencies:
@@ -59,6 +61,16 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/audio/
+
+  fonts:
+    - family: Pixelify
+      fonts:
+        - asset: assets/fonts/PixelifySans-Medium.ttf
+        - asset: assets/fonts/PixelifySans-Medium.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

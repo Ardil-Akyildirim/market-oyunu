@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math';
+import 'package:material_ui/material_ui.dart' hide Text;
+import '../../widgets/pixel_ui.dart';
 import '../simulation_engine.dart';
 import '../simulation_models.dart';
 
-/// 📦 Kurye Siparişi Paketleme İstasyonu Penceresi
+/// {box} Kurye Siparişi Paketleme İstasyonu Penceresi
 /// Kasadan tamamen ayrıdır. Fazla ürün getirilirse "Bu fazla!" uyarısı verir ve tam siparişe göre paketletir.
 class CourierPackingDialog extends StatefulWidget {
   final SimulationEngine engine;
@@ -57,15 +59,15 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
 
     if (order == null) {
       return Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: Color(0xFF14100E), width: 3)),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('📦 Şu an aktif kurye siparişi yok.', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('{box} There is no active courier order right now.', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text('Kapat')),
+              ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
             ],
           ),
         ),
@@ -80,11 +82,13 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
     final bool hasExcess = excess > 0;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Container(
-        width: 500,
-        padding: const EdgeInsets.all(20),
+        width: min(500.0, MediaQuery.of(context).size.width - 24),
+        decoration: pixelDeco(kParchment, bw: 4, shadow: 6),
+        padding: EdgeInsets.all(MediaQuery.of(context).size.height < 500 ? 12 : 20),
         child: SingleChildScrollView(
           child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -97,10 +101,10 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.deepPurple.shade50,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.zero,
                     border: Border.all(color: Colors.deepPurple.shade200),
                   ),
-                  child: const Text('📦', style: TextStyle(fontSize: 26)),
+                  child: const Text('{box}', style: TextStyle(fontSize: 26)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -108,11 +112,11 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Kurye Paketleme İstasyonu',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF1E293B)),
+                        'Courier Packing Station',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF2A221C)),
                       ),
                       Text(
-                        '🛵 ${order.customerName} • Ödül: +₺${order.rewardAmount.toStringAsFixed(0)} • ${order.remainingTime.toInt()}sn',
+                        '{bike} ${order.customerName} • Reward: +\$${order.rewardAmount.toStringAsFixed(0)} • ${order.remainingTime.toInt()}s',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.deepPurple.shade700),
                       ),
                     ],
@@ -120,7 +124,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                  icon: PixelIcon('x', size: 24, dark: true),
                 ),
               ],
             ),
@@ -131,9 +135,9 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                color: const Color(0xFFF4EBD3),
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: const Color(0xFFE9DFC6)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -141,7 +145,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   Expanded(
                     child: Row(
                       children: [
-                        Text(def.emoji, style: const TextStyle(fontSize: 28)),
+                        Text(def.ico, style: const TextStyle(fontSize: 28)),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -153,7 +157,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text(
-                                'Kuryenin İstediği: $needed adet',
+                                'Courier Wants: $needed pcs',
                                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -170,7 +174,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                       color: hasExcess
                           ? Colors.red.shade100
                           : (isExact ? Colors.green.shade100 : Colors.amber.shade100),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.zero,
                       border: Border.all(
                         color: hasExcess
                             ? Colors.red.shade400
@@ -201,7 +205,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                 color: hasExcess
                     ? Colors.red.shade50
                     : (isExact ? Colors.green.shade50 : Colors.amber.shade50),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(
                   color: hasExcess
                       ? Colors.red.shade400
@@ -212,19 +216,19 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
               child: Row(
                 children: [
                   Text(
-                    hasExcess ? '⚠️' : (isExact ? '✅' : 'ℹ️'),
+                    hasExcess ? '{warn}' : (isExact ? '{check}' : '{info}'),
                     style: const TextStyle(fontSize: 20),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       hasExcess
-                          ? 'Bu fazla! Kurye $needed adet ${def.emoji} istiyor, sen $_trayCount adet getirdin ($excess adet fazla!). Fazlasını çıkarıp ona göre paketi yap!'
+                          ? 'Too many! The courier wants $needed x ${def.ico}, you brought $_trayCount ($excess extra!). Remove the extras and pack accordingly!'
                           : (isExact
-                              ? 'Tam kurye siparişine göre ($needed/$needed)! Şimdi paketi bantlayıp motora götürebilirsin.'
+                              ? 'Exactly the courier order ($needed/$needed)! Now tape the package and take it to the bike.'
                               : (_trayCount == 0
-                                  ? 'Dolaptan her basışta 1 adet ${def.emoji} ${def.name} alıp bu masaya getir ($needed adet gerekli).'
-                                  : 'Şu an $_trayCount adet var. Dolaptan $missing adet daha ${def.emoji} alıp getir!')),
+                                  ? 'Each press takes 1 ${def.ico} ${def.name} from the cabinet; bring it to this table ($needed needed).'
+                                  : 'There are $_trayCount here now. Grab $missing more ${def.ico} from the cabinet!')),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -245,8 +249,8 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
               padding: const EdgeInsets.all(12),
               constraints: const BoxConstraints(minHeight: 84),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E1B4B),
-                borderRadius: BorderRadius.circular(14),
+                color: const Color(0xFF1E2431),
+                borderRadius: BorderRadius.zero,
                 border: Border.all(
                   color: hasExcess ? Colors.redAccent : const Color(0xFFFACC15),
                   width: 2,
@@ -255,7 +259,7 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
               child: _trayCount == 0
                   ? Center(
                       child: Text(
-                        '📦 Kurye Kolisi Boş (0/$needed ${def.emoji})',
+                        '{box} Courier Box Empty (0/$needed ${def.ico})',
                         style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12.5),
                       ),
                     )
@@ -267,12 +271,12 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                         final isExtra = index >= needed;
                         return InkWell(
                           onTap: isExtra ? _removeOneExcess : null,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.zero,
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
                               color: isExtra ? Colors.red.shade700 : const Color(0xFF4C1D95),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.zero,
                               border: Border.all(
                                 color: isExtra ? Colors.redAccent.shade100 : const Color(0xFFFACC15),
                                 width: 1.5,
@@ -281,10 +285,10 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(def.emoji, style: const TextStyle(fontSize: 18)),
+                                Text(def.ico, style: const TextStyle(fontSize: 18)),
                                 const SizedBox(width: 4),
                                 Text(
-                                  isExtra ? 'FAZLA ✕' : '#${index + 1}',
+                                  isExtra ? 'EXTRA x' : '#${index + 1}',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
@@ -308,8 +312,8 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _removeOneExcess,
-                      icon: const Icon(Icons.remove_circle_outline),
-                      label: const Text('1 Fazla Çıkar (-1)', style: TextStyle(fontWeight: FontWeight.bold)),
+                      icon: PixelIcon('minus', size: 24, dark: true),
+                      label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Remove 1', style: TextStyle(fontWeight: FontWeight.bold))),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red.shade700,
                         side: BorderSide(color: Colors.red.shade400, width: 1.5),
@@ -321,9 +325,10 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () => _trimAllExcess(needed),
-                      icon: const Icon(Icons.content_cut_rounded),
-                      label: Text('$needed Adete Ayarla ($excess İade)',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      icon: PixelIcon('x', size: 24, dark: true),
+                      label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Set to $needed', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.orange.shade600,
                         foregroundColor: Colors.white,
@@ -345,16 +350,16 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   );
                   Navigator.pop(context);
                 },
-                icon: const Icon(Icons.inventory_2_rounded),
-                label: Text(
-                  '📦 Kurye Paketini Hazırla & Bantla ($needed/$needed)',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                icon: PixelIcon('box', size: 24),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Tape the package', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.green.shade600,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: Color(0xFF14100E), width: 3)),
                 ),
               )
             else if (!hasExcess && _trayCount > 0)
@@ -366,28 +371,28 @@ class _CourierPackingDialogState extends State<CourierPackingDialog> {
                   );
                   Navigator.pop(context);
                 },
-                icon: const Icon(Icons.save_alt_rounded),
-                label: Text(
-                  'Masaya Bırak ($_trayCount/$needed) & Dolaptan Al',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                icon: PixelIcon('bag', size: 24),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Leave on table ($_trayCount/$needed)', style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.amber.shade700,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: Color(0xFF14100E), width: 3)),
                 ),
               )
             else if (!hasExcess)
               ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF334155),
+                  backgroundColor: const Color(0xFF4A3C30),
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero, side: BorderSide(color: Color(0xFF14100E), width: 3)),
                 ),
-                child: const Text('Tamam, Dolaptan Ürün Al', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: const Text('OK, Take Item from Cabinet', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
           ],
           ),

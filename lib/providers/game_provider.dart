@@ -165,7 +165,7 @@ class GameProvider with ChangeNotifier {
       ),
       Product(
         id: 'apple',
-        name: 'Amasya Elması',
+        name: 'Apple',
         emoji: '🍎',
         category: ProductCategory.farm,
         description: 'Kıtır kıtır, sulu tatlı bahçe elmaları.',
