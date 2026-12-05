@@ -697,9 +697,9 @@ class GameRules {
 
   List<MapEntry<String, double>> staffWages() {
     final l = <MapEntry<String, double>>[];
-    if (farmerHired) l.add(const MapEntry('Farmer', farmerWage));
-    if (guardHired) l.add(const MapEntry('Night guard', guardWage));
-    if (riderHired) l.add(const MapEntry('Courier rider', riderWage));
+    if (farmerHired && !e.staffOnLeave.contains('farmer')) l.add(const MapEntry('Farmer', farmerWage));
+    if (guardHired && !e.staffOnLeave.contains('guard')) l.add(const MapEntry('Night guard', guardWage));
+    if (riderHired && !e.staffOnLeave.contains('rider')) l.add(const MapEntry('Courier rider', riderWage));
     l.add(MapEntry('Rent', rent));
     return l;
   }
@@ -724,7 +724,7 @@ class GameRules {
   /// The player takes a load from the crate (supports up to 3 product types).
   bool takeFromCrate(SimProductType t) {
     if (!e.canCarryMoreOf(t)) {
-      e.spawnParticle(e.playerX, e.playerY - 40, 'Carry slots full (max 3 types)!', Colors.orangeAccent, size: 14);
+      e.spawnParticle(e.playerX, e.playerY - 40, 'Your hands are full (one item type at a time)!', Colors.orangeAccent, size: 14);
       e.playSfx('error');
       return false;
     }
@@ -746,8 +746,11 @@ class GameRules {
   final StaffHelper guard = StaffHelper();
   double _riderTimer = 0.0;
 
-  bool get farmerVisible => farmerHired && !e.isNight;
-  bool get guardVisible => guardHired && e.isNight;
+  bool get farmerOn => farmerHired && !e.staffOnLeave.contains('farmer');
+  bool get guardOn => guardHired && !e.staffOnLeave.contains('guard');
+  bool get riderOn => riderHired && !e.staffOnLeave.contains('rider');
+  bool get farmerVisible => farmerOn && !e.isNight;
+  bool get guardVisible => guardOn && e.isNight;
 
   void _walk(StaffHelper h, double tx, double ty, double speed, double dt) {
     final dx = tx - h.x, dy = ty - h.y;
@@ -763,7 +766,7 @@ class GameRules {
 
   void _updateFarmer(double dt) {
     final h = farmer;
-    if (!farmerHired || e.isNight) {
+    if (!farmerOn || e.isNight) {
       h.state = 0;
       h.x = e.worldWidth / 2 + 130;
       h.y = 1015;
@@ -781,7 +784,7 @@ class GameRules {
           if (!f.isUnlocked) continue;
           if (!farmShelfOpen(f)) continue;
           if (crateCount(f.primaryProduct) >= crateCap) continue;
-          if (f.readySpotCount >= 2 && (best == null || f.readySpotCount > best.readySpotCount)) best = f;
+          if (f.readySpotCount >= min(2, f.spots.length) && f.readySpotCount > 0 && (best == null || f.readySpotCount > best.readySpotCount)) best = f;
         }
         if (best != null) {
           h.farm = best;
@@ -843,7 +846,7 @@ class GameRules {
   void _updateGuard(double dt) {
     final h = guard;
     h.moving = false;
-    if (!guardHired || !e.isNight) {
+    if (!guardOn || !e.isNight) {
       h.state = 0;
       h.x = e.worldWidth / 2;
       h.y = 300;
@@ -873,7 +876,7 @@ class GameRules {
   }
 
   void _updateRider(double dt) {
-    if (!riderHired || !courierService) return;
+    if (!riderOn || !courierService) return;
     if (e.activeCourierOrder == null) {
       _riderTimer = 0.0;
       return;

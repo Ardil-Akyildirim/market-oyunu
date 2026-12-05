@@ -363,7 +363,7 @@ class PixelPainter extends CustomPainter {
     for (final cu in engine.customers) {
       checkActor(cu.x, cu.y);
     }
-    if (engine.hasRestocker && engine.isRestockerHired && !engine.restockerAtHome) {
+    if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
       checkActor(engine.restocker.x, engine.restocker.y);
     }
     for (final t in engine.thieves) {
@@ -958,7 +958,7 @@ class PixelPainter extends CustomPainter {
         });
       }
     }
-    if (engine.hasRestocker && engine.isRestockerHired && !engine.restockerAtHome) {
+    if (engine.hasRestocker && engine.restockerWorking && !engine.restockerAtHome) {
       add(engine.restocker.y, () => _drawRestocker(c));
     }
     for (final cu in engine.customers) {

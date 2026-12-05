@@ -20,8 +20,11 @@ class SimulationEngine with ChangeNotifier {
 
   // Kasiyer ve Stokçu başlangıçta kapalıdır; market seviyesi arttıkça açılır ve işe alınır!
   int cashierCount = 0; // one cashier per register (max 3)
-  bool get hasAutoCashier => cashierCount > 0;
-  bool cashierFor(int i) => i < cashierCount && i < unlockedCheckoutCount;
+  /// Staff that take a random day off after day 10: 'cashier', 'stocker', 'farmer', 'guard', 'rider'.
+  final Set<String> staffOnLeave = {};
+  bool get hasAutoCashier => cashierCount > 0 && !staffOnLeave.contains('cashier');
+  bool cashierFor(int i) => !staffOnLeave.contains('cashier') && i < cashierCount && i < unlockedCheckoutCount;
+  bool get restockerWorking => isRestockerHired && !staffOnLeave.contains('stocker');
   bool hasRestocker = false;
   bool isRestockerHired = false;
   static const int maxRestockerLevel = 3;
@@ -1025,21 +1028,39 @@ class SimulationEngine with ChangeNotifier {
   /// What the staff will cost at the next dawn (used by the Manager screen).
   double get dailyWages {
     double t = cashierCount * wageCashier;
-    if (hasRestocker && isRestockerHired) t += wageRestocker;
+    if (hasRestocker && isRestockerHired) t += wageRestocker;  // (preview of the daily wage bill)
     for (final w in rules.staffWages()) {
       t += w.value;
     }
     return t;
   }
 
+  /// After day 10 hired staff may randomly take the day off (at most 2 at once, often nobody).
+  void _rollStaffLeave() {
+    staffOnLeave.clear();
+    if (day <= 10) return;
+    final r = Random();
+    if (r.nextDouble() > 0.4) return;
+    final c = <String>[
+      if (cashierCount > 0) 'cashier',
+      if (hasRestocker && isRestockerHired) 'stocker',
+      if (rules.farmerHired) 'farmer',
+      if (rules.guardHired) 'guard',
+      if (rules.riderHired) 'rider',
+    ]..shuffle(r);
+    if (c.isEmpty) return;
+    final n = min(c.length, r.nextDouble() < 0.6 ? 1 : 2);
+    staffOnLeave.addAll(c.take(n));
+  }
+
   void _payWages() {
     lastWageLines.clear();
     lastWageTotal = 0.0;
-    if (cashierCount > 0) {
+    if (cashierCount > 0 && !staffOnLeave.contains('cashier')) {
       lastWageLines.add('Cashiers x$cashierCount: \$${(cashierCount * wageCashier).toStringAsFixed(0)}');
       lastWageTotal += cashierCount * wageCashier;
     }
-    if (hasRestocker && isRestockerHired) {
+    if (hasRestocker && restockerWorking) {
       lastWageLines.add('Stocker: \$${wageRestocker.toStringAsFixed(0)}');
       lastWageTotal += wageRestocker;
     }
@@ -1183,8 +1204,21 @@ class SimulationEngine with ChangeNotifier {
     day++;
     customerSpawnTimer = 2.5;
     dawnUnlocks = refreshShelfUnlocks();
+    _rollStaffLeave();
     _payWages();
     rules.onDawn();
+    if (staffOnLeave.isNotEmpty) {
+      const names = {
+        'cashier': 'Cashier',
+        'stocker': 'Stocker',
+        'farmer': 'Farmer',
+        'guard': 'Night guard',
+        'rider': 'Courier rider',
+      };
+      final list = staffOnLeave.map((k) => names[k] ?? k).join(' & ');
+      rules.dawnNotes.add('🏖️ Day off: $list will not work today (and are not paid).');
+      showToast('🏖️ Day off today: $list', kind: 1, seconds: 5.0);
+    }
     playerHp = rules.maxHp;
     downTimer = 0;
     hurtTimer = 0;
@@ -1675,7 +1709,7 @@ class SimulationEngine with ChangeNotifier {
     _updateTruck(dt);
     _updateCourier(dt);
     _updateCourierPacking(dt);
-    if (hasRestocker && isRestockerHired) {
+    if (hasRestocker && restockerWorking) {
       if (isNight) {
         _restockerGoHome(dt);
       } else {
@@ -1875,7 +1909,7 @@ class SimulationEngine with ChangeNotifier {
       spawnParticle(
         playerX,
         playerY - 35,
-        '⚠️ Carry slots full (max 3 types)! Stack on shelves first.',
+        '⚠️ Your hands are full (one item type at a time)! Stack on shelves first.',
         Colors.orangeAccent,
         size: 15,
       );
@@ -4594,7 +4628,7 @@ class SimulationEngine with ChangeNotifier {
       final bool playerCloselyInspecting = shelf.rect.inflate(34).contains(playerPos);
 
       final bool workerNearThis = hasRestocker &&
-          isRestockerHired &&
+          restockerWorking &&
           shelf.rect.inflate(42).contains(workerPos) &&
           restocker.carriedBox != null &&
           restocker.carriedBox!.productType == shelf.assignedProduct;

@@ -327,7 +327,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
       _card(
         icon: '{box}',
         title: 'Carry Bag - Lv.${engine.playerCarryLevel}',
-        desc: 'Carry up to 3 different product types at once (${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}/${engine.playerCarryCapPerType}).',
+        desc: 'Carry one product type at a time, up to ${engine.playerCarryCapPerType} items.',
         color: Colors.amber.shade50,
         border: Colors.amber.shade300,
         action: engine.canUpgradePlayerCarry
@@ -336,7 +336,7 @@ class _ManageStoreDialogState extends State<ManageStoreDialog> {
                 engine.cash >= engine.nextPlayerCarryUpgradeCost ? () => engine.upgradePlayerCarry() : null,
                 color: const Color(0xFFD97706),
               )
-            : _tag('Max 8/8/8 {star}', Colors.amber.shade100, Colors.orange.shade900),
+            : _tag('Max 8 items {star}', Colors.amber.shade100, Colors.orange.shade900),
       ),
       _card(
         icon: '{hardhat}',

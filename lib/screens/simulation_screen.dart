@@ -179,6 +179,7 @@ class _SimulationScreenState extends State<SimulationScreen> with SingleTickerPr
       _engine.totalRevenue = 0.0;
       _engine.storeLevel = 1;
       _engine.cashierCount = 0;
+      _engine.staffOnLeave.clear();
       _engine.hasRestocker = false;
       _engine.isRestockerHired = false;
       _engine.nightsSurvived = 0;
