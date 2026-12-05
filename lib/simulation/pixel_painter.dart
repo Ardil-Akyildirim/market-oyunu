@@ -552,7 +552,8 @@ class PixelPainter extends CustomPainter {
     }
 
     // Gate pillars
-    for (final gx in [gateMinX, gateMaxX]) {
+    for (final gx0 in [gateMinX, gateMaxX]) {
+      final gx = _snap(gx0);
       _wr(c, Rect.fromCenter(center: Offset(gx, r.top), width: 15, height: 18), Pal.outline);
       _wr(c, Rect.fromCenter(center: Offset(gx, r.top), width: 9, height: 12), const Color(0xFFD9A441));
     }
