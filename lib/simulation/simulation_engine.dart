@@ -908,21 +908,8 @@ class SimulationEngine with ChangeNotifier {
   // ===============================================================
   DayPhase phase = DayPhase.day;
   double phaseTimer = 0.0;
-  double dayLength = 120.0;   // seconds of daylight
-  double nightLength = 50.0;  // seconds of night
-
-  // ---- DEBUG mode (menu > DEBUG): infinite cash, 45 s days/nights, starts on day 10 ----
-  bool debugMode = false;
-  void startDebugMode() {
-    debugMode = true;
-    dayLength = 45.0;
-    nightLength = 45.0;
-    day = 10;
-    cash = 1e9;
-    phase = DayPhase.day;
-    phaseTimer = 0.0;
-    rules.introShown = true;
-  }
+  final double dayLength = 120.0;   // seconds of daylight
+  final double nightLength = 50.0;  // seconds of night
   List<Thief> thieves = [];
   double thiefSpawnTimer = 3.0;
   int nightThievesSpawned = 0;
@@ -1742,7 +1729,6 @@ class SimulationEngine with ChangeNotifier {
       return;
     }
     worldTime += dt;
-    if (debugMode && cash < 9e8) cash = 1e9;
     if (playerScanAnimTimer > 0) {
       playerScanAnimTimer = (playerScanAnimTimer - dt * 1.65).clamp(0.0, 1.0);
       if (playerScanAnimTimer <= 0) {

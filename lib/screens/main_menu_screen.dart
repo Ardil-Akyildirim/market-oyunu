@@ -50,7 +50,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
     if (mounted) setState(() => _save = s);
   }
 
-  void _play({bool replayTutorial = false, Map<String, dynamic>? saveData, bool debug = false}) async {
+  void _play({bool replayTutorial = false, Map<String, dynamic>? saveData}) async {
     AudioService.instance.sfx('click');
     if (replayTutorial) {
       await TutorialPrefs.resetAll();
@@ -58,7 +58,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SimulationScreen(forceTutorial: replayTutorial, saveData: saveData, debug: debug),
+        builder: (_) => SimulationScreen(forceTutorial: replayTutorial, saveData: saveData),
       ),
     );
     _refreshSave();
@@ -265,8 +265,6 @@ class _MainMenuScreenState extends State<MainMenuScreen> with SingleTickerProvid
                         OnlineService.instance.signedIn ? 'ACCOUNT' : 'LOG IN / SIGN UP',
                         () => showDialog(
                             context: context, builder: (_) => const LeaderboardDialog(accountOnly: true))),
-                    const SizedBox(height: 10),
-                    _menuButton('DEBUG', () => _play(debug: true)),
                     const SizedBox(height: 10),
                     _menuButton('SETTINGS', () => showDialog(context: context, builder: (_) => const SettingsDialog())),
                     const SizedBox(height: 10),
